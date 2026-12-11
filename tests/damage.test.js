@@ -1,3 +1,4 @@
+import {gunMountLocal} from '../src/ship-geometry.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createGame,step} from '../src/sim.js';import {penetrate} from '../src/combat.js';
 import {DAMAGE_VOLUMES,DAMAGE_METER,advanceFusion,triggerManifold,toWorld,cylinderInterval} from '../src/damage-geometry.js';
@@ -11,7 +12,7 @@ test('fine cluster strike damages cameras without a pressure breach',()=>{const 
 test('capped-cylinder collision respects endpoints and misses',()=>{const c={min:-2,max:2,radius:1};assert.equal(cylinderInterval([-4,0,0],[-3,0,0],c),null);assert.deepEqual(cylinderInterval([-4,0,0],[4,0,0],c),[.25,.75]);assert.equal(cylinderInterval([0,2,0],[1,2,0],c),null);});
 
 test('chemical backup works after ejection without restarting fusion',()=>{const g=createGame(),s=g.ships[0];triggerManifold(s);for(let i=0;i<8;i++)step(g,1);step(g,.1,{player:{driveMode:'chemical',throttle:1}});assert.equal(s.damage.fusion.state,'offline');assert.ok(Math.abs(s.thrust-.5*9.80665)<.01);assert.ok(s.damage.chemical.fuel<100);step(g,.1,{player:{driveMode:'fusion',throttle:1}});assert.equal(s.thrust,0);});
-test('fine can disable exposed gun equipment without penetrating core',()=>{const {s}=hit('fine',[78.34,80,0],[78.34,55,0]);assert.ok(s.weapons<100);assert.equal(s.destroyed,false);assert.equal(s.damage.compartments.flatMap(c=>c.breaches).length,0);});
+test('fine can disable exposed gun equipment without penetrating core',()=>{const [x,y]=gunMountLocal({});const {s}=hit('fine',[x,y+20,0],[x,y,0]);assert.ok(s.weapons<100);assert.equal(s.destroyed,false);assert.equal(s.damage.compartments.flatMap(c=>c.breaches).length,0);});
 
 test('impact sparks follow translation and rotation of the damaged hull and expire quickly',()=>{const {g,s}=hit('fine',[-20,20,0],[-20,-20,0]);const e=g.effects.find(e=>e.type==='impact');assert.ok(e.localPosition);const before=[...e.position];step(g,.1,{player:{yaw:1,throttle:.1},enemy:{}});assert.deepEqual(e.position,toWorld(s,e.localPosition));assert.notDeepEqual(e.position,before);assert.deepEqual(e.forward,s.forward);step(g,.3,{enemy:{}});assert.ok(!g.effects.some(x=>x.id===e.id));});
 

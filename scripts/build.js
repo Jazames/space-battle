@@ -6,7 +6,8 @@ for(const f of ['src','vendor'])await cp(f,'dist/'+f,{recursive:true});
 await cp('assets','dist/assets',{recursive:true,filter:source=>{
  const path=source.replaceAll('\\','/');
  if(path==='assets/white-cat')return false;
- return !path.startsWith('assets/white-cat-foundry/')||path.endsWith('.glb');
+ const model='assets/white-cat-foundry/swivel-variant';
+ return !path.startsWith('assets/white-cat-foundry/')||path===model||path===model+'/Foundry.glb';
 }});
 console.log('Static distribution built in dist/');
 
