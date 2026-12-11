@@ -139,7 +139,7 @@ const tutorial=createTutorial({
  onExit(){
   if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;tutorialLoadout=null;}
   if(returnToMenu)$('mainMenuButton').click();else reset();},
- beginLevel(level,first){if(first){returnToMenu=menuOpen;tutorialLoadout={dispersion,size:$('size').value};}menu.hide();menuOpen=false;audio.unlock();reset(level===4?'tutorial-encounter':'training');if(level===4){game.ships[1].hull=40;game.tracks.player.hull=40;dispersion=.0005;$('size').value='large';}keys={};}
+ beginLevel(level,first){$('locationButton').disabled=true;if(first){returnToMenu=menuOpen;tutorialLoadout={dispersion,size:$('size').value};}menu.hide();menuOpen=false;audio.unlock();reset(level===4?'tutorial-encounter':'training');if(level===4){game.ships[1].hull=40;game.tracks.player.hull=40;dispersion=.0005;$('size').value='large';}keys={};}
 });
 $('systemsButton').addEventListener('click',()=>tutorial.notify('systems'));
 $('flightSchool').onclick=()=>{if(role!=='local'||tutorial.active)return;$('helpDialog').close();tutorial.open();};
