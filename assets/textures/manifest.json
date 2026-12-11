@@ -1,0 +1,186 @@
+{
+  "retrieved": "2026-11-27",
+  "attribution": "Textures: Solar System Scope / INOVE, CC BY 4.0. Based on NASA imagery; reconstructed gaps and adjusted colors. https://www.solarsystemscope.com/textures/",
+  "assets": [
+    {
+      "planet": "Mercury",
+      "path": "./assets/textures/mercury.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_mercury.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 872555,
+      "sha256": "5a5c80607f643496bac9a631e71957def35ed788895f18b678ac849c2b38e48a",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Spacecraft-derived surface composite. Nearly spherical rendering; no elevation displacement."
+    },
+    {
+      "planet": "Venus",
+      "path": "./assets/textures/venus.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 229696,
+      "sha256": "225012ad4911730605c4e189ca2a3bf674fce50cc48aab4102b936b47d6991ac",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Visible atmosphere map, not a view through the clouds to the solid surface. Static cloud pattern."
+    },
+    {
+      "planet": "Earth",
+      "path": "./assets/textures/earth.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_earth_daymap.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 463087,
+      "sha256": "767ee1dc6eb3802699bfccf6f264880f8acd0b80de3191cd24984fe279b07b7c",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "NASA Blue Marble-derived day composite with bright vegetation and limited seasonal snow. Separate grayscale cloud map requires luminance-derived opacity; it is JPEG without alpha. No live weather."
+    },
+    {
+      "planet": "Earth",
+      "path": "./assets/textures/earth-clouds.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_earth_clouds.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 965676,
+      "sha256": "fffd7f68d41b37274822150e54a6ef605af1d3ec35624d9f628c3b896bfa42ed",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "NASA Blue Marble-derived day composite with bright vegetation and limited seasonal snow. Separate grayscale cloud map requires luminance-derived opacity; it is JPEG without alpha. No live weather."
+    },
+    {
+      "planet": "Mars",
+      "path": "./assets/textures/mars.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_mars.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 750547,
+      "sha256": "2d187f3e77a98eaa8cea5f4cc722f633c122ef170b9e94ace6b5fb6cbc3f8e01",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Viking-era imagery-derived surface composite; static polar caps and terrain albedo."
+    },
+    {
+      "planet": "Jupiter",
+      "path": "./assets/textures/jupiter.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 498976,
+      "sha256": "b0f04d005350252636b0e3396fc592548cbd9e9126b269d32d5c6abd4b0e4f2b",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Static cloud-top composite; atmospheric bands and storms do not evolve. Radius refers to the 1 bar level."
+    },
+    {
+      "planet": "Saturn",
+      "path": "./assets/textures/saturn.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_saturn.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 199916,
+      "sha256": "54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Static cloud-top map at the 1 bar radius. Ring image is a 2048 x 125 radial strip with alpha, not a spherical map; map U across ring radius and repeat V azimuthally. Ring extent is a simplified display envelope."
+    },
+    {
+      "planet": "Saturn",
+      "path": "./assets/textures/saturn-rings.png",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_saturn_ring_alpha.png",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        125
+      ],
+      "bytes": 12119,
+      "sha256": "4b0644b2f3ef259fd0bfaedd9dc52f9e7d9738f65f50363e8c4dd19f650d7334",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Static cloud-top map at the 1 bar radius. Ring image is a 2048 x 125 radial strip with alpha, not a spherical map; map U across ring radius and repeat V azimuthally. Ring extent is a simplified display envelope."
+    },
+    {
+      "planet": "Uranus",
+      "path": "./assets/textures/uranus.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 77751,
+      "sha256": "d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Low-detail static atmosphere composite at the 1 bar radius. Faint rings are not included."
+    },
+    {
+      "planet": "Neptune",
+      "path": "./assets/textures/neptune.jpg",
+      "sourceUrl": "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg",
+      "sourceName": "Solar System Scope / INOVE",
+      "sourcePage": "https://www.solarsystemscope.com/textures/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "bytes": 241580,
+      "sha256": "cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6",
+      "changes": "Downloaded original 2k asset without image modification.",
+      "coverage": "Global composite; source imagery gaps may contain reconstructed terrain. Colors are artist-adjusted.",
+      "notes": "Static enhanced-color atmosphere composite at the 1 bar radius; storms and hues are illustrative. Faint rings are not included."
+    }
+  ]
+}

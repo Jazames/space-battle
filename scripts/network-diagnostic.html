@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Space Battle transport diagnostic</title>
+<button id="run">Run real WebRTC test</button><pre id="result">Ready</pre>
+<script type="module">
+import {PeerLink} from '../src/network.js';
+const output=document.querySelector('#result');
+document.querySelector('#run').onclick=async()=>{
+ const lines=[];const log=x=>{lines.push(x);output.textContent=lines.join('\n');};
+ let host,guest;
+ try{
+  let receive,receiveInput;const received=new Promise(resolve=>receive=resolve),inputReceived=new Promise(resolve=>receiveInput=resolve);
+  host=new PeerLink({onState:(s,d)=>log('HOST '+s+' '+d),onMessage:data=>{log('HOST received guest input '+JSON.stringify(data));receiveInput(data);}});
+  guest=new PeerLink({onState:(s,d)=>log('GUEST '+s+' '+d),onMessage:data=>receive(data)});
+  const offer=await host.host();const answer=await guest.join(offer);await host.accept(answer);
+  const deadline=Date.now()+15000;while(!host.ready||!guest.ready){if(Date.now()>deadline)throw Error('Connection timeout');await new Promise(r=>setTimeout(r,50));}
+  const payload={type:'snapshot',marker:'large actual transport test',projectiles:'x'.repeat(900000)};
+  if(!host.send(payload))throw Error('Send rejected');guest.send({type:'input',command:{throttle:.5,fire:true}});
+  const [actual,input]=await Promise.race([Promise.all([received,inputReceived]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Delivery timeout')),10000))]);
+  if(input.type!=='input'||input.command.throttle!==.5||!input.command.fire)throw Error('Input mismatch');
+  if(JSON.stringify(actual)!==JSON.stringify(payload))throw Error('Payload mismatch');
+  log('PASS: actual browser WebRTC handshake and 900,000-character snapshot roundtrip');
+ }catch(error){log('FAIL: '+error.message);}finally{host?.close();guest?.close();}
+};
+</script>

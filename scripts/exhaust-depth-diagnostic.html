@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Exhaust depth regression</title><style>body{background:#07121b;color:white;font:16px system-ui}canvas{width:640px;height:480px}</style><button id="run">Verify exhaust occlusion</button><pre id="result">Ready</pre><canvas id="view" width="640" height="480"></canvas><script src="../vendor/babylon.js"></script><script type="module">
+import {createEnginePlume} from '../src/exhaust.js';
+const B=BABYLON,engine=new B.Engine(document.querySelector('canvas'),false,{preserveDrawingBuffer:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;scene.clearColor=new B.Color4(0,0,0,1);scene.setRenderingAutoClearDepthStencil(2,false,false,false);
+const camera=new B.FreeCamera('camera',new B.Vector3(0,0,-600),scene);camera.setTarget(B.Vector3.Zero());camera.minZ=.5;camera.maxZ=2e10;
+const plume=createEnginePlume(scene,'Depth test');plume.position.x=185;
+scene.onBeforeRenderObservable.add(()=>plume.getChildMeshes()[0].material.setFloat('time',3));
+const mat=new B.StandardMaterial('opaque depth occluder',scene);mat.useLogarithmicDepth=true;mat.disableLighting=true;mat.emissiveColor=B.Color3.Black();
+const distant=B.MeshBuilder.CreatePlane('distant planet surface',{width:15000,height:15000,sideOrientation:B.Mesh.DOUBLESIDE},scene);distant.position.z=5000;distant.material=mat;distant.renderingGroupId=1;
+const near=B.MeshBuilder.CreatePlane('near hull',{width:180,height:180,sideOrientation:B.Mesh.DOUBLESIDE},scene);near.position.z=-50;near.material=mat;near.renderingGroupId=2;
+async function count(){scene.render();scene.render();const pixels=await engine.readPixels(0,0,640,480);let n=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>35&&pixels[i]>pixels[i+1]*1.4)n++;return n;}
+document.querySelector('#run').onclick=async()=>{const out=document.querySelector('#result');try{out.textContent='Compiling shaders…';await scene.whenReadyAsync();near.setEnabled(false);distant.setEnabled(false);const clear=await count();distant.setEnabled(true);const background=await count();near.setEnabled(true);const foreground=await count();const pass=clear>50&&Math.abs(background-clear)<=Math.max(5,clear*.01)&&foreground<background*.85;out.textContent=(pass?'PASS':'FAIL')+' — clear: '+clear+' orange pixels; distant surface: '+background+'; foreground hull: '+foreground;}catch(e){out.textContent='FAIL — '+e.message;}};
+</script>

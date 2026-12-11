@@ -1,0 +1,154 @@
+import {SimulationClient} from './simulation-client.js';
+import {createMainMenu} from './menu.js';
+import {loadSettings,createOptions,canonicalKey,keyLabel,formatControls} from './settings.js';
+import {createGameAudio} from './audio.js';
+import {createTutorial} from './tutorial.js';
+import {createContactCards} from './contact-cards.js';
+import {initializeDamageUI,updateDamageUI,damageCommand,resetDamageControls} from './damage-ui.js';
+import {createGame,step,snapshot} from './sim.js';
+import {createRenderer} from './render.js';
+import {createGunneryHUD} from './gunnery-hud.js';
+import {PeerLink} from './network.js';
+import {sanitizeCommand} from './commands.js';
+import {SnapshotEncoder,SnapshotDecoder} from './snapshot-wire.js';
+import {SnapshotBuffer} from './snapshot-buffer.js';
+import {createMatchResults} from './match-results.js';
+const $=id=>document.getElementById(id),renderer=createRenderer($('space')),hud=createGunneryHUD($('gunnery'),renderer);
+let environmentOptions={date:'2100-03-14',body:'Europa',altitudeKm:500,phaseDeg:0,inclinationDeg:0};
+const settings=loadSettings(localStorage),audio=createGameAudio();audio.setVolume(settings.volume);let menuOpen=true,reminderOffered=false;
+let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),accumulator=0,networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,controlFrame='camera',dispersion=.008,pendingDamage={},lastSnapshot=null;
+const encoder=new SnapshotEncoder(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
+let matchId=crypto.randomUUID(),receivedMatchId=null;
+const results=createMatchResults({retry:()=>reset(),menu:()=>$('mainMenuButton').click()});
+function resetTransport(){encoder.reset();decoder.reset();snapshotBuffer.reset();receivedMatchId=null;guestSnapshot=null;remoteInput={};networkClock=0;}
+initializeDamageUI();
+const contactCards=createContactCards($('contactCards'));
+const stats=pairs=>pairs.map(([label,value])=>`<div class="stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
+function clearActions(){keys={};pendingFire=pendingLaunch=false;}
+function resetPilot(initialThrottle){
+ clearActions();pendingDamage={};resetDamageControls();remoteInput={};
+ throttle=initialThrottle;controlFrame='camera';networkClock=0;
+ contactCards.reset();results.reset();audio.reset();hud.reset();renderer.resetView();
+}
+function isPaused(){return paused||(role==='local'&&!!document.querySelector('dialog[open]'));}
+function receiveSnapshot(message){
+ const changed=message.matchId!==receivedMatchId;
+ if(changed)decoder.reset();
+ const next=decoder.decode(message);
+ if(!next)return;
+ if(changed){
+  snapshotBuffer.reset();resetPilot(next.own.throttle);paused=false;
+  receivedMatchId=message.matchId;
+ }
+ guestSnapshot=next;snapshotBuffer.push(next);
+}
+const peerHandlers={onMessage(message){if(!message||typeof message!=='object')return;if(message.type==='input'&&role==='host'&&!paused&&message.matchId===matchId){const next=sanitizeCommand(message.command);remoteInput={...next,repairCompartment:next.repairCompartment||remoteInput.repairCompartment,isolateCompartment:next.isolateCompartment||remoteInput.isolateCompartment,fire:!!next.fire||!!remoteInput.fire,launch:!!next.launch||!!remoteInput.launch};}if(message.type==='snapshot-wire'&&role==='guest')receiveSnapshot(message);
+ if(message.type==='pause'&&role==='guest'&&message.matchId===receivedMatchId){paused=!!message.paused;clearActions();}
+ },onState(state,detail){if(state==='connected'){remoteInput={};paused=false;$('pause').textContent='Pause';} $('networkState').textContent=state.toUpperCase()+(detail?' · '+detail:'');$('mode').textContent=state==='connected'?role.toUpperCase()+' / LINK ACTIVE':role.toUpperCase();if(['closed','disconnected','error'].includes(state)&&role!=='local'){paused=true;remoteInput={};clearActions();}}};
+let peer=new PeerLink(peerHandlers);
+const simulation=new SimulationClient(result=>{if(role==='guest')return;lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
+function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,environmentOptions);game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
+function shot(){return {size:$('size').value,dispersion,delay:Math.max(0,Math.min(10,Number($('delay').value)||0))};}
+function command(dt,s){
+ if(s.own.blackout>0)throttle=0;
+ if(!paused&&s.own.blackout<=0){throttle=Math.max(0,Math.min(1,throttle+((keys.ShiftLeft?1:0)-(keys.KeyZ?1:0))*dt*.3));}if(keys.KeyX)throttle=0;
+ const axes=renderer.cameraAxes(),aim=hud.aim(s);
+ pendingDamage={...pendingDamage,...damageCommand()};
+ return {...pendingDamage,throttle,controlFrame,cameraForward:axes.forward,cameraUp:axes.up,cameraRight:axes.right,yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot()};
+}
+function vitals(s){const strain=s.own.strain,crew=s.own.crew;$('crewVitals').innerHTML=crew.map(({name,strain:value,toleranceG,blackout,health=100,unconsciousSeconds=0})=>`<div class="crew-row ${value>=70?'danger':''}"><div><span>${name} · ${toleranceG.toFixed(1)} g</span><strong>${value.toFixed(0)}% strain · ${health.toFixed(0)}% health${health<=0?' · DEAD':blackout>0?' · UNCONSCIOUS '+unconsciousSeconds.toFixed(0)+'s / 120s · '+(s.own.thrust/9.80665>toleranceG?'REDUCE G':blackout.toFixed(1)+'s to wake'):''}</strong></div><div class="vital-track"><i style="width:${value}%"></i></div></div>`).join('');const severity=Math.max(0,Math.min(1,(strain-60)/40));$('space').style.filter=`blur(${severity*5}px)`;$('gunnery').style.filter=`blur(${severity*2}px)`;$('visionFade').style.opacity=severity*.95;$('blackout').style.display=s.own.blackout>0?'flex':'none';}
+function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active});audio.update(s);const threats=s.missileWarnings||[],warning=$('missileWarning');warning.hidden=threats.length===0;const warningText=threats.length?'MISSILE WARNING · '+threats.length+' detected'+(threats.every(t=>t.bearingOnly)?' · bearing only':''):'';if(warning.textContent!==warningText)warning.textContent=warningText;tutorial.update(s);$('flightSchool').disabled=role!=='local'||tutorial.active;contactCards.update(s);updateDamageUI(s);const o=s.own,c=s.contact;
+ $('ownStats').innerHTML=stats([['Hull',o.hull.toFixed(0)+'%'],['Engines / sensors',o.engines.toFixed(0)+' / '+o.sensors.toFixed(0)+'%'],['Railgun health',o.weapons.toFixed(0)+'%'],['Reactor',o.components.find(c=>c.id==='reactor').health.toFixed(0)+'%']]);
+ $('locationSummary').textContent=s.environment.body+' · '+s.environment.currentEpoch.slice(0,10)+' UTC';$('trackTitle').textContent=c.destroyed?'TARGET DESTROYED':c.rangeKnown===false?'BEARING ONLY':c.firm?'SENSOR TRACK':'EXTRAPOLATED ESTIMATE';
+ $('contactStats').innerHTML=stats([['Range',(c.rangeKnown===false?'~ ':'')+(s.range/1000).toFixed(2)+' km'],['Relative speed',s.relativeSpeed.toFixed(0)+' m/s'],['Uncertainty','±'+c.uncertainty.toFixed(0)+' m']]);$('sensorNote').textContent=c.destroyed?'Destruction confirmed · last observed position':o.sensorBlackout>0?'SENSORS REBOOTING '+o.sensorBlackout.toFixed(1)+' s':'Observation '+Math.max(0,s.time-c.observationTime).toFixed(2)+' s old';
+ document.querySelector('.drive-status .eyebrow').textContent=o.damage.fusion.state==='ejecting'?'EMERGENCY EJECTION':o.driveMode==='chemical'?'CHEMICAL DRIVE':o.damage.fusion.state==='offline'?'FUSION OFFLINE':'FUSION DRIVE';
+ $('throttleValue').textContent=(o.throttle*100).toFixed(0)+'%';$('throttleFill').style.width=(o.throttle*100)+'%';$('flightStats').textContent=(o.thrust/9.80665).toFixed(2)+' G · '+(Math.hypot(...o.velocity)/1000).toFixed(2)+' km/s';
+ $('frameMode').textContent=(controlFrame==='ship'?'SHIP-RELATIVE':'SCREEN-RELATIVE')+' · '+keyLabel(settings.bindings.frame);$('spreadValue').textContent=(dispersion*1000).toFixed(1)+' mrad';$('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
+ $('weaponStatus').textContent=paused?'PAUSED':s.railgunStatus.label;$('fire').disabled=paused||!s.railgunStatus.ready;$('weaponStatus').dataset.heatState=o.railgunOverheated||o.railgunHeat>=80?'red':'normal';
+ $('launch').disabled=paused||s.status!=='active'||o.missileCooldown>0||o.weapons<=0||o.hull<=0||o.blackout>0||o.ammo[$('missile').value]<=0;$('ammoStatus').textContent=o.ammo[$('missile').value]+' remaining'+(o.missileCooldown>0?' · '+o.missileCooldown.toFixed(1)+'s':'');
+ const incoming=s.incoming.filter(p=>p.eta>0&&p.closestApproach<1000).sort((a,b)=>a.eta-b.eta)[0];
+ $('toast').textContent=s.status!=='active'?(s.status==='draw'?'MUTUAL DESTRUCTION':s.status==='victory'?'TARGET DESTROYED':'VESSEL LOST')+' · Restart to fly again':paused?'SIMULATION PAUSED':incoming?'INCOMING · closest approach '+incoming.eta.toFixed(1)+'s · '+incoming.closestApproach.toFixed(0)+'m':o.components.some(c=>c.health<25)?'CRITICAL COMPONENT DAMAGE':o.hull<50?'HULL DAMAGE · '+o.hull.toFixed(0)+'% REMAINING':'';
+ for(const id of ['epochDate','orbitBody','orbitAltitude','orbitPhase','orbitInclination','applyLocation','restart','scenario','pause'])$(id).disabled=role==='guest';$('locationButton').disabled=tutorial.active;vitals(s);const audit=$('aiAudit');if(!audit.hidden)audit.textContent=role==='local'?JSON.stringify(game.aiDebug,null,2):'AI audit is available in local scenarios only.';
+}
+let nextHUDAt=0;
+function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(menuOpen){requestAnimationFrame(frame);return;}
+ const s=role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));
+ if(s){const stopped=isPaused();
+  if(stopped)clearActions();
+  const c=stopped?{}:command(dt,s);
+  if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&peer.ready&&peer.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
+  else if(simulation.worker){
+   if(!stopped){accumulator=Math.min(.1,accumulator+dt);networkClock+=dt;
+    if(accumulator>=1/60&&!simulation.busy){const h=Math.floor((accumulator+1e-9)*60)/60,inputs=s.status==='active'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;const includeGuest=role==='host'&&peer.ready&&networkClock>=.05;
+     if(simulation.advance(h,inputs,settings.difficulty,includeGuest)){accumulator-=h;if(includeGuest)networkClock=0;pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;delete remoteInput.repairCompartment;delete remoteInput.isolateCompartment;}
+    }
+   }
+  }else{
+   if(!stopped){accumulator+=dt;const advancing=accumulator>=1/60;while(accumulator>=1/60){const inputs=s.status==='active'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;step(game,1/60,inputs);accumulator-=1/60;}if(advancing){pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;}}
+   lastSnapshot=snapshot(game);networkClock+=dt;if(role==='host'&&peer.ready&&networkClock>=.05){encoder.send(snapshot(game,'enemy'),(packet,encoded)=>peer.send(packet,encoded),matchId);networkClock=0;}
+  }
+  const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);renderer.render(current);hud.draw(current,shot());if(now>=nextHUDAt){updateHUD(current);nextHUDAt=now+100;}
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+for(const id of ['size','missile'])$(id).addEventListener('change',e=>e.target.blur());
+$('delay').addEventListener('keydown',e=>{if(['Enter','Escape'].includes(e.key)){e.stopPropagation();e.target.blur();}});
+document.addEventListener('focusin',e=>{if(e.target.closest('dialog,input,select,textarea'))clearActions();});
+const typing=e=>['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||!!document.querySelector('dialog[open]');
+document.addEventListener('keydown',e=>{audio.unlock();if(menuOpen)return;const code=canonicalKey(settings,e.code)||(e.code==='F2'?'F2':'');if(!code)return;if(typing(e)||isPaused())return;const lessonKeys={KeyW:'pitch',KeyS:'pitch',KeyA:'yaw',KeyD:'yaw',KeyQ:'roll',KeyE:'roll',KeyC:'frame',KeyX:'cut',KeyV:'fragment'};if(lessonKeys[code])tutorial.notify(lessonKeys[code]);if(['Space','KeyA','KeyS','KeyD','KeyV','KeyW','KeyQ','KeyE','KeyC','KeyX','ShiftLeft','KeyZ'].includes(code))e.preventDefault();if(code==='Space'&&!e.repeat)pendingFire=true;keys[code]=true;if(code==='KeyV'&&!e.repeat){const sizes=['fine','medium','large'];$('size').value=sizes[(sizes.indexOf($('size').value)+1)%sizes.length];}if(code==='F2'&&!e.repeat){e.preventDefault();const panel=$('aiAudit');panel.hidden=!panel.hidden;}if(code==='KeyC'&&!e.repeat)controlFrame=controlFrame==='ship'?'camera':'ship';if(code==='KeyX')throttle=0;});document.addEventListener('keyup',e=>{const code=canonicalKey(settings,e.code);if(code)keys[code]=false;});window.addEventListener('blur',clearActions);
+$('space').addEventListener('click',e=>{if(hud.click(e.clientX,e.clientY))tutorial.notify('lock');});
+$('space').addEventListener('pointermove',e=>{hud.setPointer(e.clientX,e.clientY);tutorial.notify(e.buttons===2?'camera':'aim');});$('space').addEventListener('contextmenu',e=>e.preventDefault());$('space').addEventListener('wheel',e=>{e.preventDefault();tutorial.notify('spread');dispersion=Math.max(.0005,Math.min(.12,dispersion*Math.exp(e.deltaY*.0015)));},{passive:false});
+$('frameMode').onclick=()=>controlFrame=controlFrame==='ship'?'camera':'ship';$('fire').onclick=()=>{if(!isPaused())pendingFire=true;};
+$('launch').onclick=()=>{if(!isPaused())pendingLaunch=true;};
+$('pause').onclick=()=>{if(role==='guest')return;paused=!paused;clearActions();remoteInput={};
+ if(role==='host')peer.send({type:'pause',matchId,paused});
+ if(paused)$('fire').disabled=$('launch').disabled=true;
+ $('pause').textContent=paused?'Resume':'Pause';};$('restart').onclick=()=>{if(tutorial.active)tutorial.restart();else reset();};$('scenario').onchange=()=>{tutorial.stop();reset();};$('help').onclick=()=>$('helpDialog').showModal();$('networkButton').onclick=()=>$('networkDialog').showModal();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='guest'?guestSnapshot?.environment:environmentOptions;if(env){$('epochDate').value=env.date;$('orbitBody').value=env.body;$('orbitAltitude').value=env.altitudeKm;$('orbitPhase').value=env.phaseDeg;$('orbitInclination').value=env.inclinationDeg;}$('locationError').textContent=role==='guest'?'Host controls battle location.':'';$('locationDialog').showModal();};
+$('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createGame('training',options);environmentOptions=options;reset();$('locationDialog').close();}catch(error){$('locationError').textContent=error.message;}};
+async function signaling(action){
+ if($('join').disabled)return;
+ $('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=true;
+ try{
+  $('networkState').textContent='Gathering connection candidates…';
+  if(action==='join'){
+   // Prepare the answer on a separate link. Bad offers must leave the
+   // current match, menu, and any existing transport intact.
+   const candidate=new PeerLink();
+   try{
+    const answer=await candidate.join($('incoming').value);
+    if(!$('networkDialog').open){candidate.close();return;}
+    peer.close();peer=candidate;Object.assign(peer,peerHandlers);
+    role='guest';resetTransport();paused=true;clearActions();
+    $('outgoing').value=answer;peerHandlers.onState(peer.state);
+   }catch(error){candidate.close();throw error;}
+  }
+  if(action==='host'||action==='join'){menu.hide();menuOpen=false;audio.unlock();tutorial.stop();}
+  if(action==='host'){role='host';peer.close();resetTransport();reset();$('outgoing').value=await peer.host();}
+  if(action==='reconnect'){if(role!=='host')throw Error('The host creates a new offer; the guest joins that offer.');paused=true;resetTransport();$('outgoing').value=await peer.reconnectHost();}if(action==='accept')await peer.accept($('incoming').value);}catch(e){$('networkState').textContent=e.message;}finally{$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=false;}}
+$('reconnect').onclick=()=>signaling('reconnect');$('host').onclick=()=>signaling('host');$('join').onclick=()=>signaling('join');$('accept').onclick=()=>signaling('accept');$('disconnect').onclick=()=>{peer.close();role='local';remoteInput={};reset();};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('outgoing').value);$('copy').textContent='Copied';}catch{$('outgoing').select();}};
+window.spaceBattle={get game(){return game;},get snapshot(){return role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));},renderer,get peer(){return peer;},reset};
+
+let tutorialWasPaused=false,returnToMenu=false,tutorialLoadout=null;
+const tutorial=createTutorial({
+ formatText:text=>formatControls(text,settings),
+ getSnapshot:()=>lastSnapshot||snapshot(game),
+ pausePrompt(){tutorialWasPaused=paused;paused=true;keys={};pendingFire=pendingLaunch=false;$('pause').textContent='Resume';},
+ resumePrompt(){paused=tutorialWasPaused;$('pause').textContent=paused?'Resume':'Pause';},
+ onExit(){
+  if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;tutorialLoadout=null;}
+  if(returnToMenu)$('mainMenuButton').click();else reset();},
+ beginLevel(level,first){if(first){returnToMenu=menuOpen;tutorialLoadout={dispersion,size:$('size').value};}menu.hide();menuOpen=false;audio.unlock();reset(level===4?'tutorial-encounter':'training');if(level===4){game.ships[1].hull=40;game.tracks.player.hull=40;dispersion=.0005;$('size').value='large';}keys={};}
+});
+$('systemsButton').addEventListener('click',()=>tutorial.notify('systems'));
+$('flightSchool').onclick=()=>{if(role!=='local'||tutorial.active)return;$('helpDialog').close();tutorial.open();};
+const controlCopy=[...document.querySelectorAll('#helpDialog p,.drive-status span,.crew-note')].map(element=>({element,text:element.textContent}));
+function refreshControls(){game.aiDifficulty=settings.difficulty;audio.setVolume(settings.volume);for(const {element,text} of controlCopy)element.textContent=formatControls(text,settings);$('fire').textContent='Fire · '+keyLabel(settings.bindings.fire);$('size').parentElement.firstChild.textContent='Fragments · '+keyLabel(settings.bindings.fragment);}
+let optionsWasPaused=false;
+const options=createOptions(settings,{onChange:refreshControls,onOpen(){optionsWasPaused=paused;if(role==='local')paused=true;keys={};audio.unlock();},onClose(){if(role==='local')paused=optionsWasPaused;}});
+const menu=createMainMenu({singlePlayer(){menu.hide();menuOpen=false;audio.unlock();$('scenario').value='dogfight';reset('dogfight');if(!reminderOffered){reminderOffered=true;tutorial.autoOpen();}},multiplayer(){audio.unlock();$('networkDialog').showModal();},options(){options.open();},tutorial(){audio.unlock();tutorial.open();}});
+$('mainMenuButton').onclick=()=>{tutorial.stop();results.reset();peer.close();role='local';remoteInput={};keys={};paused=true;menuOpen=true;audio.reset();menu.show();};
+$('optionsButton').onclick=()=>options.open();
+document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
+refreshControls();menu.show();

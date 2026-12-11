@@ -1,0 +1,10 @@
+{
+  "name": "Astronomy Engine",
+  "version": "2.1.19",
+  "releaseTag": "v2.1.19",
+  "source": "https://raw.githubusercontent.com/cosinekitty/astronomy/v2.1.19/source/js/esm/astronomy.js",
+  "project": "https://github.com/cosinekitty/astronomy",
+  "downloaded": "2026-11-27",
+  "sha256": "068f1445ed0c636c94818fe6d20d7d125120e605e0bab9fc4675c3d531be5ad7",
+  "license": "MIT"
+}

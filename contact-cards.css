@@ -1,0 +1,15 @@
+.contact-cards{position:absolute;top:120px;left:310px;right:327px;display:flex;justify-content:center;gap:8px;overflow-x:auto;max-height:146px;pointer-events:none;z-index:2;scrollbar-width:thin}.contact-cards[hidden]{display:none}.contact-card{position:relative;flex:0 0 176px;height:138px;overflow:hidden;border:1px solid #365968;background:rgba(7,20,30,.88);box-shadow:0 6px 24px #0004;color:#bce5e9}.contact-card-title{height:24px;padding:7px 9px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;letter-spacing:1px;text-transform:uppercase}.contact-card canvas{position:static;display:block;width:100%;height:89px}.contact-card-status{padding:4px 5px;text-align:center;color:#7de4df;font-size:8px;letter-spacing:.6px}.contact-card-stamp{display:none;position:absolute;top:65px;left:0;right:0;text-align:center;color:#d3b47b;letter-spacing:2px;font-size:10px}.contact-card.has-last-seen .contact-card-stamp{display:block}.contact-card.is-searching{border-color:#6b5b40}.contact-card.is-searching .contact-card-status{color:#d3b47b}@media(max-width:1000px){.contact-cards{left:244px;right:254px;top:120px}.contact-card{flex-basis:156px}}@media(max-width:780px){.contact-cards{left:244px;right:254px;justify-content:flex-start}.contact-card{flex-basis:132px}}@media(max-width:650px){.contact-cards{top:285px;left:12px;right:12px;justify-content:center;max-height:112px}.contact-card{height:110px;flex-basis:146px}.contact-card canvas{height:62px}.contact-card-stamp{top:51px}}@media(max-height:650px) and (min-width:651px){.contact-cards{top:110px;max-height:114px}.contact-card{height:112px}.contact-card canvas{height:63px}.contact-card-stamp{top:50px}}@media(max-height:600px) and (max-width:650px){.contact-cards{top:254px;max-height:90px}.contact-card{height:88px}.contact-card canvas{height:40px}.contact-card-stamp{top:36px}}
+
+/* Keep the compact orientation strip above the forward aiming area. */
+@media(min-width:651px){.contact-cards{top:82px;max-height:112px}.contact-card{height:106px}.contact-card canvas{height:57px}.contact-card-stamp{top:48px}}
+
+.contact-card.is-destroyed{border-color:#af785c}.contact-card.is-destroyed .contact-card-status{color:#ffb688;font-weight:700}
+
+/* Dock beside telemetry, leaving the forward sightline clear. */
+@media(min-width:901px){
+ .contact-cards{top:96px;left:auto;right:270px;max-width:calc(50vw - 320px);justify-content:flex-start}
+ .contact-card{flex-basis:min(176px,calc(50vw - 320px))}
+}
+@media(min-width:651px) and (max-width:900px){
+ .contact-cards{top:266px;left:auto;right:20px;max-width:180px;justify-content:flex-start}
+}

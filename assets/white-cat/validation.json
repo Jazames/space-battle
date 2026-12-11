@@ -1,0 +1,43 @@
+{
+  "cargo_diameter_multiplier": 2,
+  "cargo_diameter_model_units": 16,
+  "crane_internal_bounds": {
+    "max_radius": 7.503333568572998,
+    "min_z": 9.18675708770752,
+    "max_z": 14.880000114440918
+  },
+  "railgun_track_degrees": 200,
+  "frames": 240,
+  "fps": 12,
+  "duration_seconds": 20,
+  "chemical_bells": 6,
+  "fusion_port_outer_diameter": 1.46,
+  "fusion_bore_diameter": 0.26,
+  "fusion_jet_diameter": 0.09,
+  "video_decoded_frames": 240,
+  "video_resolution": [
+    960,
+    800
+  ],
+  "glb_animations": 1,
+  "glb_animation_channels": 107,
+  "glb_meshes": 1393,
+  "railgun_magnet_rows": 2,
+  "electromagnets_per_row": 8,
+  "railgun_hydraulic_actuators": 3,
+  "coolant_full_length_circuits": 2,
+  "recessed_structural_frame": true,
+  "gun_hull_minimum_radial_clearance_model_units": 0.749200829460376,
+  "gun_clearance_sampled_frames": 81,
+  "chemical_engine_recess_model_units": 0.55,
+  "aft_skirt_bottom_z": -10.58,
+  "chemical_nozzle_exit_z": -11.0,
+  "bell_projection_below_skirt": 0.42,
+  "bell_skirt_minimum_radial_clearance": 0.06702294236970996,
+  "fusion_geometry_and_position_unchanged": true,
+  "eva_ladder_routes": 5,
+  "fuel_service_panels": 2,
+  "service_connectors": 6,
+  "low_profile_rcs_pods": 8,
+  "rcs_nozzles": 24
+}

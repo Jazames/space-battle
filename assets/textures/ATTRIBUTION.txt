@@ -1,0 +1,22 @@
+Planet textures: Solar System Scope / INOVE
+Source and attribution: https://www.solarsystemscope.com/textures/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+These ten files are original 2k downloads, locally renamed without image
+modification. See manifest.json for exact original URLs and SHA-256 hashes.
+Credit Solar System Scope / INOVE when redistributing these textures or a
+derived work; preserve this license link and identify subsequent changes.
+
+The source maps combine NASA imagery/elevation with artist-adjusted colors
+and reconstructed gaps. They are visual composites, not authoritative
+scientific maps or live weather. Venus depicts atmosphere rather than its
+surface. The giant planets depict cloud tops. Earth's clouds are a grayscale
+JPEG; Saturn's rings are an RGBA radial strip. Catalog metadata in
+src/planet-catalog.js records these rendering distinctions.
+
+Shape metadata: NASA/NSSDCA Planetary Fact Sheets
+https://nssdc.gsfc.nasa.gov/planetary/factsheet/
+Catalog radiusKm is equatorial radius; flattening is (equatorial - polar)
+divided by equatorial radius. Mercury and Venus use spherical approximations.
+Simulation uses its separate mean-radius constants in astronomy.js.

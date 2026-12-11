@@ -1,0 +1,35 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createGame} from '../src/sim.js';import {aiObservation} from '../src/ai-observation.js';import {aiCommand} from '../src/flight.js';
+const setup=()=>{const g=createGame(),o=aiObservation(g.ships[1],g.tracks.enemy,0);return o;};
+test('AI protects heat margin and resumes after cooling',()=>{const o=setup(),state={};o.own.railgunHeat=76;assert.equal(aiCommand(o.own,o.track,0,{state}).fire,false);assert.equal(state.cooling,true);o.own.railgunHeat=40;aiCommand(o.own,o.track,1,{state});assert.equal(state.cooling,true);o.own.railgunHeat=25;aiCommand(o.own,o.track,2,{state});assert.equal(state.cooling,false);});
+test('AI prioritizes sensor-known inbound missile with fine point defense',()=>{const o=setup(),p={id:42,owner:'player',kind:'missile',position:o.own.position.map((v,i)=>v+(i===0?10000:0)),velocity:o.own.velocity.map((v,i)=>v-(i===0?1000:0))};const c=aiCommand(o.own,o.track,0,{projectiles:[p]});assert.equal(c.targetId,42);assert.equal(c.shot.size,'fine');assert.equal(c.launch,false);assert.equal(c.tactic,'missile-defense');});
+test('difficulty controls observation reaction cadence',()=>{for(const [difficulty,reacted] of [['easy',false],['standard',true],['hard',true]]){const o=setup(),state={};aiCommand(o.own,o.track,0,{state,difficulty});const track=structuredClone(o.track);track.position[0]+=99999;aiCommand(o.own,track,.4,{state,difficulty});assert.equal(state.view.track.position[0]===track.position[0],reacted);}});
+test('observation discards hidden projectile fields and copies heat',()=>{const g=createGame(),p={id:1,kind:'missile',owner:'player',position:[1,2,3],velocity:[0,0,0],secretTarget:[9,9,9]};g.ships[1].railgunHeat=57;const o=aiObservation(g.ships[1],g.tracks.enemy,0,[p]);assert.equal(o.own.railgunHeat,57);assert.equal(o.projectiles[0].secretTarget,undefined);p.position[0]=90;assert.equal(o.projectiles[0].position[0],1);});
+
+test('standard AI damages coasting and powered straight targets using only sensor observations',async()=>{
+ const {step}=await import('../src/sim.js'),{observedProjectiles}=await import('../src/sensors.js');
+ const originalRandom=Math.random;
+ try{
+  for(const throttle of [0,.15]){
+   let seed=94512;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+   const game=createGame('training'),shooter=game.ships[0],target=game.ships[1],state={};
+   for(let elapsed=0;elapsed<45&&target.hull>90;elapsed+=.1){
+    const o=aiObservation(shooter,game.tracks[shooter.id],game.time,observedProjectiles(game,shooter));
+    const command=aiCommand(o.own,o.track,o.time,{projectiles:o.projectiles,state,difficulty:'standard'});
+    step(game,.1,{[shooter.id]:command,[target.id]:{throttle,yaw:0,pitch:0,roll:0,fire:false}});
+   }
+   assert.ok(shooter.shotsFired>0,'AI fired');assert.ok(target.hull<90,`throttle ${throttle}: target hull ${target.hull} after ${game.time}s`);
+   for(const ship of game.ships)for(const crew of ship.crew)assert.equal(crew.blackout,0);
+  }
+ }finally{Math.random=originalRandom;}
+});
+
+test('stable own identity breaks mirrored evasive turns without hidden state',()=>{
+ const o=setup(),p={id:5,kind:'round',owner:'other',position:o.own.position.map((v,i)=>v+o.own.forward[i]*10000),velocity:o.own.velocity.map((v,i)=>v-o.own.forward[i]*2000)};
+ const first=aiCommand({...o.own,id:'player'},o.track,0,{projectiles:[p]}),second=aiCommand({...o.own,id:'enemy'},o.track,0,{projectiles:[p]});
+ assert.equal(first.tactic,'evade');assert.equal(second.tactic,'evade');assert.ok(first.yaw*second.yaw<0);assert.equal(first.launch,false);assert.equal(second.launch,false);
+});
+
+test('AI sizes moderate footprint at intercept and caps uncertainty-driven spread',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js');const o=setup();const command=(time,uncertainty=0)=>tacticalCommand(o.own,{...o.track,uncertainty},0,{},()=>({direction:o.own.gunDirection,time,distance:8000*time,reachable:true}));const diameter=c=>2*Math.tan(c.shot.dispersion)*8000*(c.flightTime-c.shot.delay);for(const t of [1,5,20,120]){const c=command(t);c.flightTime=t;assert.ok(diameter(c)>=150-1e-8&&diameter(c)<=300+1e-8);assert.equal(c.shot.size,'medium');}const clear=command(5),uncertain=command(5,1000);assert.ok(uncertain.shot.dispersion>clear.shot.dispersion);assert.ok(Math.abs(2*Math.tan(uncertain.shot.dispersion)*8000*(5-uncertain.shot.delay)-300)<1e-8);});
+
+test('coarse precision fire requires a stable fresh near-term solution and reverts on uncertainty',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js'),o=setup(),state={};const command=(time,uncertainty=1,flight=3)=>tacticalCommand(o.own,{...o.track,time,uncertainty},time,{state},()=>({direction:o.own.gunDirection,time:flight,distance:8000*flight,reachable:true}));assert.equal(command(0).shot.size,'medium');assert.equal(command(.4).shot.size,'medium');assert.equal(command(.8).shot.size,'medium');const precise=command(1.2);assert.equal(precise.shot.size,'large');assert.equal(precise.tactic,'precision-fire');assert.equal(command(1.6,100).shot.size,'medium');assert.equal(command(2,1,20).shot.size,'medium');});

@@ -1,0 +1,12 @@
+// Remote pilots submit controls, never state changes or diagnostic commands.
+export function sanitizeCommand(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))return {};
+ const out={fire:input.fire===true,launch:input.launch===true};
+ for(const key of ['throttle','yaw','pitch','roll'])if(Number.isFinite(input[key]))out[key]=Math.max(key==='throttle'?0:-1,Math.min(1,input[key]));
+ for(const key of ['aimDirection','cameraForward','cameraUp','cameraRight']){const v=input[key];if(Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)){const n=Math.hypot(...v);if(n>1e-8&&Number.isFinite(n))out[key]=v.map(x=>x/n);}}
+ const choices={controlFrame:['ship','camera'],driveMode:['fusion','chemical'],missile:['conventional','nuclear','emp'],sensorPriority:['missiles','selected','ships','debris'],repairCompartment:['bridge','habitat','engineering'],isolateCompartment:['bridge','habitat','engineering']};
+ for(const [key,values] of Object.entries(choices))if(values.includes(input[key]))out[key]=input[key];
+ if(typeof input.isolationState==='boolean')out.isolationState=input.isolationState;
+ if(input.shot&&typeof input.shot==='object'){out.shot={};if(['fine','medium','large'].includes(input.shot.size))out.shot.size=input.shot.size;for(const [key,max] of [['dispersion',.12],['delay',10]])if(Number.isFinite(input.shot[key]))out.shot[key]=Math.max(0,Math.min(max,input.shot[key]));}
+ return out;
+}

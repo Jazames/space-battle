@@ -1,0 +1,185 @@
+# Space Battle — White Cat prototype
+
+A static Babylon.js orbital combat game with the authored White Cat, mouse-directed railgun, individual fragments, three missile payloads, sensor-limited AI, and a real stellar catalog. Default: March 14, 2100, 500 km above Europa.
+
+## Run and distribute
+
+Requires Node.js 18 or later; no package installation:
+
+```sh
+npm start
+# http://127.0.0.1:5173/
+npm test
+npm run build
+```
+
+If Node is not on PATH, the bundled executable is `C:/Users/James/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe`. Run it with `scripts/serve.js`, `--test tests/*.test.js`, or `scripts/build.js`.
+
+Publish `dist/` to GitHub Pages or another static host. Relative asset paths support repository subpaths. Babylon, ephemerides, stars, textures and the ship GLB are bundled; gameplay makes no live astronomy requests. Blender sources, videos and reference renders stay outside the distribution. Opening `index.html` as `file://` is unsupported.
+
+## Controls
+
+- Mouse: request railgun aim. The actual barrel slews at limited track/elevation speeds; the authored 200-degree track has end stops. White cursor is requested aim; green circle is the current barrel direction and dispersion footprint. Space fires.
+- Mouse wheel: fragmentation dispersion. The contact nearest the cursor supplies the range. Breakup delay and fragment size are set in the weapon panel. V cycles fine, moderate, and coarse fragmentation. F is unbound.
+- A/D: yaw left/right. W/S: pitch up/down. Q/E: roll. C switches ship-relative and camera-relative attitude axes.
+- Left Shift raises fusion throttle; Z lowers it; X cuts it immediately, including during blackout. Throttle persists after releasing the key; coasting preserves velocity.
+- Right-drag: orbit camera. Select a missile and press Launch missile.
+- Crew strain appears at bottom right. High strain flashes, then pilot vision blurs and darkens. Each crew member has independent exposure and recovery state; this is a gameplay model.
+
+The fusion plume has a thin white-hot core, orange envelope and animated turbulent tail. The exhaust helper also supports a shorter blue chemical flame; fusion is the only active propulsion mode in this demo. The GLB is scaled to 160 m long for gameplay. Cargo mechanisms stay closed, while the gun carriage and barrel articulate.
+
+Amber translucent dots predict each observed contact's motion through the estimated projectile arrival time. Prediction assumes its last observed acceleration continues and accounts approximately for projectile gravity. It is an aiming estimate, not a promised hit. The HUD reports incoming closest-approach time.
+
+## Combat and sensors
+
+Railgun rounds travel at 8,000 m/s, about 3.75 seconds over the initial 30 km. Each shot breaks into 96 fine, 24 medium, or 6 large individually integrated shards. Swept collision catches hits between steps. Fine shards primarily damage sensors; larger shards can penetrate armor and damage sensors, weapons, reactor and engines along their path. Fragment mass/energy, armor, capped-cylinder hull geometry and internal component volumes are gameplay approximations.
+
+Conventional, nuclear and EMP missiles have separate ammunition and cooldowns. Missiles carry independent seekers and use retarded target observations. Nuclear damage falls off over a local 2.2 km radius; EMP reaches 1,000 km and disables sensors for six seconds. Ship destruction triggers nuclear damage and EMP, with cascades guarded against repeated detonation. These are fictional game rules, not real weapons engineering. Reference-surface collisions destroy ships; atmospheric drag is absent.
+
+Sensors acquire emissions from thrust or firing, then maintain a track. Close contacts inside 15 km are easy to reacquire. EMP breaks firm tracks into extrapolated estimates with increasing uncertainty. Measurements come from a bounded historical buffer at retarded light-travel time; blind estimates propagate observed motion and gravity, never hidden target maneuvers. The AI receives its ship state and sensor track only. Hidden hull state and hostile projectile displays are omitted during sensor loss. Hostile projectiles and remote combat events now wait for signal arrival. Projectile tracks extrapolate from bounded historical observations; the history horizon is capped at two seconds.
+
+Training has a passive opponent; the duel uses sensor-driven AI. After victory or defeat, surviving objects continue to coast and explosion effects decay. Restart begins another battle.
+
+## Astronomy and model coverage
+
+Location selects a UTC day in 2026–2326 and an orbit around any planet or a Galilean moon. Altitude is above the mean reference sphere. Phase and inclination specify an inertial J2000 starting orbit, not surface longitude/latitude. Default phase starts on +Y with velocity toward −X. Moon insertion is limited to 40% of its Hill radius.
+
+Vendored Astronomy Engine 2.1.19 computes geometric positions for the Sun, eight planets and four Galilean moons, refreshed each simulation second. Ships use selected-body point-mass gravity and velocity-Verlet integration at 60 Hz. Parent gravity, tides and oblateness are not integrated. UTC conversion assumes TT−UTC = 69.184 seconds; future leap seconds are unknown. A JPL Horizons regression for Europa at the default epoch differs by 179.846 km, within its 300 km test tolerance. This is not a navigation-grade or 300-year accuracy guarantee.
+
+Planet axes and spin use Astronomy Engine's date-dependent rotation model. Galilean moon meridians approximately face Jupiter, without libration. Finite-Sun spherical occluders create eclipses on body surfaces and change ship illumination. Distant bodies use angularly faithful compressed proxies. Ring shadows, terrain shadows, atmospheric scattering/refraction, aberration and photometric exposure remain approximations or absent. Eclipse timing inherits ephemeris errors.
+
+The HYG 4.1 catalog contributes 8,920 stars of magnitude 6.5 or brighter, with catalog Cartesian position, velocity, magnitude and color index. J2000 positions propagate to the scenario epoch with proper motion and observer parallax. Display color and point size are artistic mappings. Credits, source hash and CC BY-SA 4.0 terms are in `assets/stars/ATTRIBUTION.md` and `assets/stars/LICENSE.txt`; `scripts/build-stars.js` regenerates the subset from the raw catalog.
+
+World atlas displays eight planets and 22 major moons. Twenty-eight bodies have bundled maps; Earth clouds and Saturn rings bring the image count to 30. Oblate giants and approximate triaxial small moons improve silhouettes. Hyperion and Proteus use illustrative crater relief, not surveyed terrain. Titan's atmospheric map is an artist concept; several Voyager mosaics have significant unmapped areas. Extra atlas moons do not yet have battle ephemerides. Coverage, rights, sources and hashes are in `assets/MODEL-ASSET-MANIFEST.json` and beside each model.
+
+## Multiplayer
+
+Both players open localhost or HTTPS. Host creates an offer and sends the complete code through their own messaging service. Guest pastes it and chooses Join, then returns the generated answer. Host pastes the answer and chooses Accept. Wait for CONNECTED and close the dialog. Each peer flies one ship; the host runs the simulation and sends sensor-filtered snapshots at about 20 Hz. Host controls location, restart and pause. Keep the host tab visible: browser background scheduling can slow or suspend its simulation. Remote fire/launch pulses are latched until the host steps.
+
+No developer-operated server is required. Google's public STUN assists direct discovery; no TURN relay is provided, so restrictive NAT/firewall combinations may fail. Signaling codes contain connection metadata. One guest, manual signaling and a protocol handshake are supported. Reconnection, latency compensation and competitive anti-cheat remain future work; the host is trusted. This increment's changed controls have not been tested in a two-browser match.
+
+## Validation and attribution
+
+Run `npm test` for the regression suite covering orbital stability, ephemerides, catalog assets, geometry, star propagation, persistent throttle, camera axes, barrel slew, per-shard fragmentation, missiles, penetration, nuclear cascades, blackout, sensor/AI isolation and eclipse geometry. The suite builds the static distribution. Browser inspection verified authored-model loading, star rendering, attitude changes, throttle/cutoff, fusion exhaust and railgun cooldown without logged errors. See `IMPLEMENTATION_STATUS.md` for limits of that validation.
+
+Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/BABYLON-LICENSE.md`. Astronomy Engine by Don Cross is MIT licensed; see `vendor/ASTRONOMY-LICENSE.txt` and metadata. HYG by David Nash/Astronomy Nexus uses CC BY-SA 4.0. Solar System Scope maps are CC BY 4.0; NASA/JPL/USGS source terms are preserved in the asset manifest. The user's White Cat artwork remains in `assets/white-cat/`; no reference screenshot is redistributed.
+
+## Latest gameplay update
+
+The demo now defaults to the armed AI duel; passive gunnery practice remains selectable. Fragment directions are independently sampled uniformly over the dispersion disk on the authoritative host. HUD particles are illustrative randomized samples, not a preview of the next random shot.
+
+Fusion full throttle reaches 12 g. Pilot tolerance is 6 g and engineer tolerance is 5 g; doctor and gunner retain 4.4 g and 5.6 g. The runtime ship moves the railgun and its support geometry forward by four authored model units, with matching muzzle and damage-hitbox calculations. Barrel articulation extends from -20 to 200 degrees (20 degrees below the track); the original Blender/GLB source is unchanged.
+
+## Fairness and release validation
+
+F2 opens the local AI audit view with its believed target position, observation age, uncertainty, aim and firing reason. AI receives a copied whitelist of its own state plus its observed track. Tests alter hidden position, thrust, attitude, hull and sensors and verify identical decisions until observation. Kill outcomes and combat controls use observed destruction, preventing premature outcome information. The AI can still aim precisely and react each simulation step; difficulty/reaction-time tuning remains a design choice.
+
+The uncertainty HUD draws a dashed radius around blind estimates. Reactor health and critical component/hull warnings are shown. Eclipse candidates are filtered for possible alignment including target-radius parallax before the four-occluder budget is applied.
+
+Networking protocol v2 chunks messages into small ordered pieces with bounded assembly, timeout, cleanup and backpressure. Old offers are incompatible. Regression tests cover a 900 KB payload; the old 256 KB limit was exceeded during heavy fragment battles and could silently stop snapshots.
+
+Run the reproducible CPU workload with `node scripts/profile-sim.js`. One Windows run with 1,920 peak projectiles measured 3.44 ms mean, 7.00 ms p95 and 29.38 ms maximum per simulation step including snapshot serialization every third step. These are CPU measurements, not GPU frame-rate results. Peak snapshot size was about 523 KB, so heavy battles can consume substantial network bandwidth. Static asset tests resolve the app beneath a GitHub Pages-style repository subpath.
+
+
+Visual diagnostics are available only in the source preview at `/render-diagnostics.html`; the WebRTC transport diagnostic is at `/scripts/network-diagnostic.html`. Neither HTML entry is copied by the production build. They provide repeatable checks for model mounting, muzzle positions and large actual data-channel transfers.
+
+Before publishing: run the regression suite and build, review attribution files, serve `dist/` below the intended repository prefix, establish a match in two browsers, and check real mouse right-drag. Native right-drag is covered by handler tests but cannot be synthesized with the current automation interface. A physical-device and separate-network playtest is still required for release confidence.
+
+The actual two-window game also connected through manual UI signaling and delivered a guest missile launch through the host simulation back to the guest HUD (ammunition12→11). This covers the real command/snapshot path; a complete human duel and held-key/right-drag interaction on physical devices remain playtest items.
+
+
+## Local damage, emergency drive loss and repair
+
+Open **Systems** for the internal cutaway, propulsion selector, compartment isolation/repair and instrument list. The visual ship size stays unchanged. Its authored .26-unit engine bore represents a1m physical inner diameter; this reference scales the2m outer containment cylinder and4m injection/cooling manifold. Hit volumes use the same local forward/up/right frame as the model and follow attitude.
+
+Fragments intersect finite hull cylinders and exposed equipment, then spend penetration capability on angle-dependent armor and components along their swept path. Fine fragments damage external cameras, gun hardware, cooling and chemical equipment; they never penetrate the containment/manifold or create pressure breaches. Moderate/coarse fragments can breach the hull, cross internal volumes, damage power, attitude, cooling, communications, propellant and weapons, and continue until absorbed. Empty-space hits do not arbitrarily subtract reactor health. Material/armor response remains a gameplay approximation; this is not finite-element fracture or fluid simulation.
+
+Penetrating the intact fusion containment cylinder destroys the ship. A disabling manifold hit cuts normal fusion and starts a2-second countdown. Ejection then produces3g forward acceleration for5seconds even if throttle is cut or the pilot blacks out. The expelled plasma column is visible; fusion remains offline for the rest of the match. Six service hours are recorded as the minimum repair requirement; the prototype has no persistent campaign workshop or real-time repair scheduler. A fresh match restores the core. Chemical backup can be selected in Systems, supplies up to0.5g from limited propellant, and survives only if its own equipment is intact.
+
+Pressurized bridge, habitat and engineering compartments leak according to breach area and compartment volume. Open bulkheads share atmosphere; isolation protects other rooms. Select **Repair breach**: a conscious engineer with a kit needs90seconds strictly below2g. Higher acceleration pauses progress. Nearby new damage resets the patch progress without charging a second reserved kit. Completion consumes one kit and seals one breach; it does not repair armor or internal equipment. Repressurization consumes reserve air. There are four starting kits. Crew health responds to low compartment pressure; a conscious doctor stabilizes living crew when conditions allow. These are simplified game rules, not physiological predictions.
+
+Damaged cooling loses coolant and raises heat under load; heat and damaged power reduce available thrust. Structure limits safe thrust, attitude-system damage reduces rotation authority, railgun damage slows reloading or disables it, and communication failure degrades ship sensor data links. Damaged chemical supply loses propellant. Restart restores systems.
+
+## Sensor instruments and damage
+
+Six exterior clusters carry78 individually tracked instruments: wide visible cameras, fixed8× multi-object tracking arrays, near/mid/far infrared, ultraviolet, radio, microwave, radar, lidar, X-ray and gamma detectors, plus triangulation antennae. Instruments have field of view, pointing direction, cadence, magnification, health and channel capacity. Range limits and signal strengths are game tuning, not engineering specifications.
+
+Coasting craft primarily supply visible/thermal evidence. Fusion thrust emits into every sensor band except lidar, which retains active ranging. Chemical thrust reveals visual/infrared signatures; railgun pulses reveal the ship to triangulation antennae. Confirmed tracks persist while any passive telescope operates, retaining estimated range if ranging is lost. All-telescope failure or EMP interrupts continuity. Acquisition integrates received evidence over time. Damage creates blind sectors, slower measurements, fewer simultaneous tracks and greater angular uncertainty. Losing ranging leaves bearing-only contacts with inherited range uncertainty; camera-only projectile observations contain no hidden position/velocity. Priorities allocate channels to missiles, selected target, ships or debris. Power/comms failures degrade the whole suite; EMP temporarily suppresses operating capacity without repairing hardware on recovery. AI uses these same observations.
+
+The source-only `damage-diagnostics.html` exercises manifold ejection, pressure loss, a90-second patch and instrument destruction using the actual simulation. It is not included in the production HTML build.
+
+
+## Missile guidance update — 2026-11-30
+
+Missiles now have6m procedural bodies, tapered noses, payload markings, steering ports and blue chemical exhaust. Every payload uses7g thrust with120seconds of powered burn. They inherit launcher velocity plus a100m/s launch impulse; exhausted missiles coast. Onboard seekers retain a target identity and update from light-delayed target history, independent of the launching ship's communications.
+
+Guidance repeatedly solves the earliest reachable intercept under the target's measured constant acceleration, remaining burn and local gravity approximation. Future maneuvers and orbital curvature mean this is a predictive intercept solution rather than a globally optimal trajectory guarantee. A detected railgun firing pulse from the locked target triggers a random perpendicular thrust direction for2–5seconds, then intercept pursuit resumes. The dodge changes acceleration, not velocity instantaneously, and uses the same finite fuel supply. New pulses during an existing dodge do not extend it indefinitely.
+
+Swept railgun/projectile collision covers the full missile body. Any nick detonates a conventional payload immediately; nuclear/EMP payloads become inert, unpowered debris without their warhead effect. Burnout and ordinary age expiry do not detonate missiles. The demo AI now uses railguns only; player missile controls remain available.
+
+Crew blackout recovery requires acceleration at or below individual tolerance for five seconds. Continuous unconsciousness for 120 seconds kills the crew member. The AI limits commanded fusion acceleration below the least tolerant living crew member and rests if anyone is unconscious or nearing blackout.
+
+## Contact HUD and rapid railgun fire
+
+Top contact cards show sensor-observed ship orientation from the player ship's line of sight. Lost tracks keep a translucent last-seen silhouette and say "searching for target". Blue railgun flash markers require a received triangulation signal; their countdown is an estimated possible arrival, refined to closest approach when a projectile is observed. A flash alone does not establish that a shot will hit.
+
+Click the final amber intercept square to lock the gun onto its continuously recomputed solution; click empty space to release. The barrel still traverses at its physical speed. The intercept solver finds the earliest constant-acceleration solution, accounting for muzzle offset, inherited launcher velocity and projectile gravity. Integration tests fire rounds with both ships powered and moving, with and without orbital gravity. Fragment dispersion and future maneuvers still cause misses.
+
+Railgun cycling takes 0.25 seconds with healthy hardware. Each shot adds 25 heat; normal cooling removes 18.75 heat/second. Three rapid shots cool completely within four seconds. A fourth rapid shot enters the red zone but remains usable; a fifth triggers a ten-second overheat lockout, after which the gun is cold and usable.
+
+Intercept forecasts have no fixed 90-second horizon: the solver bounds all finite polynomial roots and selects the earliest positive intercept. Dots span the complete flight time, with future ship-to-ship range and shot travel distance shown. The firing footprint uses the solved shot travel distance. Unreachable targets show no intercept marker. Rounds and their fragments are retained through the predicted flight instead of expiring after 35 seconds. Forecasts use observed constant proper acceleration with numerical orbital refinement. The same moving-parent gravity model drives both prediction and actual projectiles. If numerical refinement fails, the analytic solution is retained; future target maneuvers remain unknowable.
+
+## Flight school
+
+First-time visits show a paused tutorial invitation. Five selectable hands-on levels cover camera/attitude, thrust/crew, aiming and intercept lock, weapons/systems, and a guided 30 km encounter. Steps check the corresponding input or simulation outcome; each can be retried or skipped. The example opponent uses low thrust and occasional fine-fragment fire. Controls → Flight school reopens the tutorial. The reminder choice is stored in a path-scoped SameSite=Lax cookie for one year: Remind me next time shows the invitation on the next page load; Don’t tell me how to fly suppresses it. Tutorial progress itself is session-only.
+
+## Game menu and onboard audio
+
+The game opens at a four-item main menu: Single player scenarios, Multiplayer, Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The AI holds this head-on course for the opening five seconds, then maneuvers. Tutorial practice is separate.
+
+Options save volume and keyboard bindings in local browser storage; duplicate keys swap assignments, and Controls/tutorial instructions reflect the bindings. Audio is synthesized locally after a user gesture, with distinct sounds only for your own actual railgun shots, your living crew becoming unconscious, and newly detected missile warnings. No distant shots or explosion sounds are generated. Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
+
+
+## Match flow, tactics and multiplayer refinement — 2026-12-01
+
+Victory, defeat and mutual destruction show a delayed debrief with elapsed time, own shots, remaining hull and surviving crew. Fly again restarts; Main menu exits. Multiplayer rematches are host-controlled. Tutorial prompts and lessons suppress the debrief.
+
+Options now persist Easy, Standard or Hard opponents. Reaction cadence, bounded aim error, engagement steering, evasive direction, heat management and fine-fragment missile defense use only own state and sensor observations. The AI does not launch missiles. Seeded automated dogfights complete in roughly 69–74 seconds; these are repeatable regression scenarios, not a prediction of every human encounter. Run node scripts/playtest.js to reproduce.
+
+Snapshots omit duplicated data, send object deltas with periodic full baselines, and reuse encoded JSON. The guest renders with a 75 ms movement buffer and at most 100 ms extrapolation. Lost contacts and blackout take effect immediately. Manual reconnect preserves the host match: host creates a reconnect offer, guest joins it, host accepts the answer. No host migration or page-reload recovery is provided. Remote controls are bounded and diagnostic/state-change fields are rejected. Both players should run the same build.
+
+Earth’s Moon is now selectable with GeoMoon ephemerides, lunar orientation and the existing lunar surface map. Moon battles include Earth’s differential gravity; Io, Europa, Ganymede and Callisto include Jupiter’s. Parent motion is sampled every five seconds and interpolated. Numerical aiming and live flight share velocity-Verlet integration. Independent long-flight RK4 validation stays within two metres in the tested Galilean case. Solar tides, other moons’ perturbations and nonspherical gravity remain omitted.
+
+Railgun flash pulses remain visible while overlapping labels are grouped into volleys, with a nearest-arrival countdown and placement clear of HUD panels and intercept markers. Camera resets between scenarios. Repeated intercept queries within one snapshot reuse their result.
+
+Validation: 167 automated tests pass. Browser checks covered menu/options, dogfight launch and defeat/retry, tutorial attitude/fire/missile/systems gates, lunar insertion, and two local WebRTC peers exchanging weapons, reconnecting and restarting. Real separate-network compatibility and low-end GPU performance still need testing. The 1,920-fragment CPU stress run, including 20 Hz snapshot encoding, averaged 4.54 ms with 10.02 ms p95 and a 79.14 ms worst spike; this excludes rendering and network transit.
+
+A complete local two-peer match was also verified through the UI: guest nuclear launch, host defeat, delayed sensor-confirmed guest victory, correct crew totals, host-only retry, and synchronized ammunition reset. Neither peer reported browser errors.
+
+
+## Individual cold-gas attitude control
+
+The White Cat’s 24 authored cold-gas jets now produce forces and torques about its configured center of mass. A bounded allocator redistributes firing among healthy jets every control step, accounting for partial health, available power and attitude-controller damage. Pitch/yaw/roll commands request angular rates; releasing them requests active braking. With no working jets or power, existing angular momentum persists. Asymmetric residual forces contribute to actual ship acceleration. Both ship-relative and camera-relative controls use this system.
+
+Fine fragments can destroy exposed jets without penetrating the hull. Systems → Cold-gas attitude control lists each jet’s health and firing state. Visible pale gas plumes come from the matching authored nozzles. Mass, inertia and jet-force ratings are provisional gameplay values: the GLB provides geometry, not engineering mass properties. The configured CG sits just inside the large cargo cylinder at its junction with the engine spine. The tail swings around that point; model, muzzle, remote contacts and damage transforms share the same offset. Gas depletion and automatic mass redistribution after fuel consumption or core ejection are not modeled.
+
+
+Confirmed target destruction now persists in tracking cards and the aiming HUD after subsequent sensor loss. Unobserved destruction is not disclosed before sensor confirmation. Each railgun shot now produces 1,536 fine, 512 moderate or 30 coarse shards, retaining per-shard damage and randomized dispersion. The active-projectile threshold is9000; fragment graphics share one instanced mesh while their collision simulation remains individual.
+
+Nuclear clouds are white-hot and drift at the destroyed ship’s detonation velocity, while instantaneous damage and the sensor emission origin remain at the detonation point. Fragment coverage tests trace randomized shards through the actual hull at multiple orientations and offsets, including the edge of 300 m moderate and 500 m fine footprints (full diameters). Random dispersion remains probabilistic; this is not an automatic hit or guaranteed component damage.
+
+Fragment performance: every shot retains all 1,536 fine / 512 moderate / 30 coarse physical shards. A stable sample of at most 96 tracers per shot is sent to the renderer and multiplayer clients. Invisible shards still integrate gravity, hit ships and intercept missiles. Sensor observations and incoming-threat calculations retain the full physical population. Sensor scans skip exhausted instruments, and collision broad-phase checks avoid temporary vector allocations.
+
+Multiplayer railguns use versioned seeded shot descriptors: launch origin/velocity/time, breakup anchor, fragment settings and seed. The receiver reconstructs the stable display sample with the shared orbital integrator; the host alone simulates all shards and decides damage. Delta snapshots carry changing visible-fragment indices and corrections about every two seconds, plus periodic independent baselines for reconnect recovery. Missiles retain ordinary authoritative updates. Enemy descriptors require a sensor-received railgun alert and currently observed projectiles; otherwise only ordinary sensor-filtered observations are transmitted. Both peers should run the same game build.
+
+Railgun capacity now uses a 32,768-fragment budget (previously 9,000), including reserved shards in rounds still waiting for their fuse. A shot admitted just below the budget may exceed it by that shot’s count. AI moderate spreads target 150–300 m diameter at the predicted intercept, widening with sensor uncertainty and flight time; missile defense stays tight. Firing alignment scales with the footprint and intercept distance.
+
+Camera roll follows the ship while pitch/yaw remain independent of the orbit camera. Hull impact effects are short white-hot spark streaks, anchored to the damaged ship’s local hit point, and share one bounded instanced mesh.
+
+Local and host physics run in a module Web Worker with one batch in flight; main-thread rendering and camera input continue independently. Exact swept cloud bounds reject distant collision pairs. Passed clouds retire only when conservative reachable-motion bounds exclude every surviving ship and missile through the remaining lifetime, including ship-launched missiles. Distant clouds share a linearized gravity field with a 5mm accumulated displacement budget; individual exact integration resumes within 5km of a potential encounter or when the error bound is exhausted. Sensor history groups distant fragment clouds and resolves individual shards near ships. All physical fragments remain available for collisions. DOM status panels refresh at 10Hz while rendering continues every frame.
+
+AI precision fire switches to coarse only after one second of a stable, fresh, firm track, uncertainty at most 8m, and an intercept within five seconds. It returns to moderate when those conditions fail; missile defense remains fine.
+
+Flight controls: free orbit is persistent. Right-drag to choose a view and release to keep it; there is no chase spring or automatic recentering. Screen-relative WASD remains the default and moves the nose toward the requested screen direction, including front-facing views. Hold to turn through broadside. Release and press again to choose a new turn from the current view. Q/E roll around the ship’s nose and bank the camera horizon without changing its position or look direction. C selects advanced ship-relative controls. White NOSE and cyan VELOCITY markers distinguish heading from orbital motion.
+
+Combat finishing: moderate/coarse penetrations can now reduce hull integrity to zero, including after fusion-core ejection; structural failure also destroys the ship. Live missiles detonate on exposed gun, sensor and RCS hardware as well as the hull. Surviving optical sensors can confirm destruction without ranging hardware, and a received destruction flash confirms a known target after EMP recovery without waiting for quiet-wreck reacquisition.

@@ -1,0 +1,7 @@
+dist/
+node_modules/
+.codex-attachments/
+.work/
+Output/
+Reference Material/
+*.blend[0-9]*
