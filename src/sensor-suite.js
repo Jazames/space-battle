@@ -1,3 +1,4 @@
+import {CARGO_RADIUS as R} from './ship-mass.js';
 import {sub,len,dot,unit,cross} from './flight.js';
 const TYPES=[
  ['visible-wide',120,1,.08,24,false,2e9],['visible-8x',100,8,.2,8,false,2e9],
@@ -8,7 +9,7 @@ const TYPES=[
 export function initializeSensors(ship){
  if(ship.sensorSuite)return ship.sensorSuite;
  const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
- const positions=[[80,0,0],[-80,8,0],[45,47,0],[45,-47,0],[45,0,47],[45,0,-47]];
+ const positions=[[80,0,0],[-77,8,0],[45,R,0],[45,-R,0],[45,0,R],[45,0,-R]];
  ship.sensorSuite={clusters:axes.map((direction,i)=>({id:`cluster-${i}`,name:['Forward','Aft','Dorsal','Ventral','Starboard','Port'][i],position:positions[i],direction,instruments:TYPES.map(([band,fov,magnification,cadence,capacity,ranging,maxRange])=>({id:`${i}-${band}`,name:band,band,health:100,pointing:[...direction],fov,magnification,cadence,capacity,ranging,maxRange,lastSample:-1e9}))})),priority:['incoming','contact','survey'],capacity:axes.length*TYPES.reduce((total,type)=>total+type[4],0),activeTracks:0};
  ship.sensors??=100;return ship.sensorSuite;
 }

@@ -1,3 +1,4 @@
+import {CARGO_RADIUS} from './ship-mass.js';
 import {add,sub,scale,dot,cross,unit} from './flight.js';
 import {WHITE_CAT_MODEL_SCALE as S,WHITE_CAT_CENTER_Y as C} from './ship-geometry.js';
 // Authored bore is .26 model units across and represents 1 physical meter.
@@ -5,7 +6,7 @@ import {WHITE_CAT_MODEL_SCALE as S,WHITE_CAT_CENTER_Y as C} from './ship-geometr
 export const DAMAGE_METER=.26*S;
 const x=y=>(y-C)*S;
 export const DAMAGE_VOLUMES={
- hull:[{id:'spine',min:x(-11),max:x(8),radius:2.05*S},{id:'cargo',min:x(8),max:x(16.18),radius:8*S}],
+ hull:[{id:'spine',min:x(-11),max:x(8),radius:2.05*S},{id:'cargo',min:x(8),max:x(16.18),radius:CARGO_RADIUS}],
  core:{id:'core',min:x(-9.65),max:x(5.8),radius:DAMAGE_METER},
  manifold:{id:'manifold',min:x(5.8),max:x(7.3),radius:2*DAMAGE_METER},
 };

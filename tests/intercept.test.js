@@ -86,6 +86,7 @@ test('long-flight shot survives expiry and hits a powered moving target beyond 9
  Object.assign(g.tracks.player,{position:[...target.position],velocity:[...target.velocity],acceleration:[...target.acceleration]});
  step(g,.001,{player:{...inputs.player,fire:true,shot:{delay:10,dispersion:0,size:'large'}},enemy:inputs.enemy});
  assert.ok(g.projectiles[0].lifetime>lead.time);
- let hit=false;for(let i=0;i<Math.ceil(lead.time+2);i++){step(g,1,inputs);hit ||= g.effects.some(e=>e.type==='impact'&&e.owner==='player');}
+ // Sample more frequently than the 0.32 s impact effect, regardless of hull radius.
+ let hit=false;for(let i=0;i<Math.ceil(lead.time+2)*5;i++){step(g,.2,inputs);hit ||= g.effects.some(e=>e.type==='impact'&&e.owner==='player');}
  assert.ok(hit,'long-flight projectile must hit the accelerating hull');
 });

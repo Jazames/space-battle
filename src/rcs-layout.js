@@ -1,5 +1,6 @@
+import {CARGO_RADIUS} from './ship-mass.js';
 // Authored White Cat jet transforms: glTF +Y exhaust, converted to flight coordinates.
-export const RCS_LAYOUT=[
+const originalJets=[
  {
   "id": "rcs-0",
   "name": "Forward cluster 1 / jet 1",
@@ -337,3 +338,9 @@ export const RCS_LAYOUT=[
   ]
  }
 ];
+// Foundry retains the aft cluster radius. The forward pods now sit on the
+// narrower cargo drum. Use the same origins for torque, damage and exhaust.
+export const RCS_LAYOUT=originalJets.map(jet=>{
+ const [x,y,z]=jet.position;
+ return x>0?{...jet,position:[x,y*CARGO_RADIUS/47,z*CARGO_RADIUS/47]}:jet;
+});
