@@ -14,7 +14,7 @@ function fleetPicker(menu){
    const ship=selection[side],panel=selector.parentElement;
    selector.value=ship.id;
    panel.querySelector('img').src=ship.image;
-   panel.querySelector('small').textContent=ship.role;
+   panel.querySelector('small').textContent=ship.id==='Lonestar'?'Intercepts missiles within 1 km · Moderate fragments count as fine':ship.role;
   }
   remote.value=selection.player.id;
  }
@@ -30,7 +30,7 @@ function fleetPicker(menu){
  return selection;
 }
 export function createMainMenu({singlePlayer,multiplayer,options,tutorial}){
- const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Start 160 km apart, accelerating toward each other. All hulls share the same flight and damage rules.</p><div class="ship-picker"><label>Your ship<select id="playerShip" aria-label="Your ship"></select><img alt="" loading="lazy"><small></small></label><label>Opponent<select id="opponentShip" aria-label="Opponent ship"></select><img alt="" loading="lazy"><small></small></label></div><button data-dogfight class="primary">Launch dogfight</button></article><button data-back>Back</button></section>';document.body.append(menu);
+ const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Start 160 km apart, accelerating toward each other. Lonestar has automatic point defense and ablative armor.</p><div class="ship-picker"><label>Your ship<select id="playerShip" aria-label="Your ship"></select><img alt="" loading="lazy"><small></small></label><label>Opponent<select id="opponentShip" aria-label="Opponent ship"></select><img alt="" loading="lazy"><small></small></label></div><button data-dogfight class="primary">Launch dogfight</button></article><button data-back>Back</button></section>';document.body.append(menu);
  const nav=menu.querySelector('nav'),scenarios=menu.querySelector('[data-scenarios]');menu.querySelector('[data-single]').onclick=()=>{nav.hidden=true;scenarios.hidden=false;};menu.querySelector('[data-back]').onclick=()=>{nav.hidden=false;scenarios.hidden=true;};menu.querySelector('[data-dogfight]').onclick=singlePlayer;menu.querySelector('[data-multi]').onclick=multiplayer;menu.querySelector('[data-options]').onclick=options;menu.querySelector('[data-tutorial]').onclick=tutorial;
  return {fleet:fleetPicker(menu),show(){menu.hidden=false;document.body.classList.add('in-menu');nav.hidden=false;scenarios.hidden=true;},hide(){menu.hidden=true;document.body.classList.remove('in-menu');}};
 }

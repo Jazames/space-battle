@@ -1,3 +1,4 @@
+import {shipModel} from './fleet.js';
 import {advanceCloud} from './cloud-gravity.js';
 import {projectileClouds,cloudOverlaps,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
 import {sweptNearShip} from './projectile-broadphase.js';
@@ -7,7 +8,7 @@ import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
 import {coolRailgun,heatRailgun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {RAILGUN_SPEED,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
-import {firstHullHit,toLocal,toWorld} from './damage-geometry.js';
+import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
 import {missileAcceleration,missileHitTime} from './missiles.js';
 import {initializeSensors} from './sensor-suite.js';
 import {initializeSystems,updateSystems} from './ship-systems.js';
@@ -28,6 +29,10 @@ export function createGame(scenario='training',options={}){
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
  const ships=['player','enemy'].map((id,i)=>({id,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],name:i?'Opponent':'White Cat',position:rotate([0,r,i*(scenario==='dogfight'?PROJECTILE_SPEED*20:30000)]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0]),hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,empCooldown:0,thrust:0,emittingUntil:5,radius:65}));
+ for(const ship of ships){
+  const model=shipModel(options.models?.[ship.id]);
+  ship.model=model.id;ship.name=model.name;
+ }
  const g={scenario,environment,time:0,status:'active',ships,projectiles:[],events:[],tracks:{},nextId:1,commands:{},history:[]};
  initializeCombat(g);for(const s of ships){s.crew=createCrew();initializeSystems(s);initializeSensors(s);s.damage.chemical={fuel:100,health:100};s.driveMode='fusion';s.radius=140;}
  for(const s of ships){const t=ships.find(t=>t!==s);initializeFlight(s,sub(t.position,s.position));s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:unit(sub(s.position,t.position)),up:[0,1,0],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
@@ -41,6 +46,21 @@ function fire(g,s,c){
  g.weaponSignals??=[];g.weaponSignals.push({id:g.nextId++,owner:s.id,time:g.time,position:muzzlePosition(s)});
  const settings=c.shot||{},size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
  g.projectiles.push({id:g.nextId++,kind:'round',lifetime:Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5),shotId:g.weaponSignals.at(-1).id,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:muzzlePosition(s),velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin:muzzlePosition(s),initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});heatRailgun(s);s.cooldown=.25+Math.max(0,100-s.weapons)/100;s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
+}
+// Close-range game ability. Resolve at the first overlap in the current
+// frame, in the same event order as other interceptions.
+const DEFENSE_RADIUS=1000,SLOW_LIMIT=2000;
+function queueDefense(g,old,starts,hits){
+ for(const defender of g.ships){
+  if(defender.model!=='Lonestar'||defender.hull<=0||defender.destroyed)continue;
+  for(const p of g.projectiles){
+   if(p.owner===defender.id||p.kind==='round'||p.kind==='fragment'||p.kind==='missile-debris')continue;
+   if(p.kind!=='missile'&&len(sub(p.velocity,defender.velocity))>SLOW_LIMIT)continue;
+   const start=sub(starts.get(p.id),old[defender.id]),end=sub(p.position,defender.position);
+   const overlap=sphereInterval(start,end,[0,0,0],DEFENSE_RADIUS);
+   if(overlap)hits.push({t:overlap[0],defender,missile:p});
+  }
+ }
 }
 function tick(g,dt,inputs){
  const previousSecond=Math.floor(g.time+1e-8);g.time+=dt;
@@ -90,7 +110,25 @@ function tick(g,dt,inputs){
  const removed=new Set(),shipHitTimes=new Map(),liveMissiles=g.projectiles.filter(p=>p.kind==='missile');
  if(liveMissiles.length)for(const p of g.projectiles){let earliest=Infinity;for(const ship of g.ships){if(ship.id===p.owner||ship.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(ship.id))continue;if(!sweptNearShip(projectileStarts.get(p.id),p.position,old[ship.id],ship.position,ship.radius))continue;const h=firstHullHit(toLocal(ship,sub(projectileStarts.get(p.id),old[ship.id])),toLocal(ship,sub(p.position,ship.position)));if(h)earliest=Math.min(earliest,h.interval[0]);}shipHitTimes.set(p.id,earliest);}
  const hits=[];for(const round of g.projectiles){if(round.kind!=='round'&&round.kind!=='fragment')continue;for(const missile of liveMissiles){if(cloudData?.byId.has(round.id)&&!cloudData.byId.get(round.id).missiles.has(missile.id))continue;const t=missileHitTime(projectileStarts.get(round.id)||round.position,round.position,projectileStarts.get(missile.id)||missile.position,missile.position,missile.radius,missile.forward);if(t!==null&&t<shipHitTimes.get(missile.id)&&t<shipHitTimes.get(round.id))hits.push({t,round,missile});}}
- hits.sort((a,b)=>a.t-b.t);for(const {round,missile,t} of hits){if(removed.has(round.id)||removed.has(missile.id)||missile.kind!=='missile')continue;removed.add(round.id);missile.position=add(projectileStarts.get(missile.id),scale(sub(missile.position,projectileStarts.get(missile.id)),t));g.events.push({time:g.time,type:'missile-intercepted',owner:round.owner,position:[...missile.position]});
+ queueDefense(g,old,projectileStarts,hits);
+ hits.sort((a,b)=>a.t-b.t);
+ for(const {round,missile,t,defender} of hits){
+  if(removed.has(missile.id)||missile.kind==='missile-debris')continue;
+  if(defender){
+   if(defender.hull<=0)continue;
+  }else{
+   if(removed.has(round.id)||missile.kind!=='missile')continue;
+   removed.add(round.id);
+  }
+  const start=projectileStarts.get(missile.id);
+  missile.position=add(start,scale(sub(missile.position,start),t));
+  if(defender){
+   defender.intercepts=(defender.intercepts||0)+1;defender.lastIntercept=g.time;
+   g.effects.push({id:g.nextId++,type:'point-defense',owner:defender.id,time:g.time,duration:.32,
+    position:[...missile.position],emissionPosition:[...missile.position],velocity:[...defender.velocity],radius:18});
+   if(missile.kind!=='missile'){removed.add(missile.id);continue;}
+  }
+  g.events.push({time:g.time,type:'missile-intercepted',owner:defender?.id??round.owner,position:[...missile.position]});
  if(missile.payload==='conventional'){removed.add(missile.id);blast(g,missile.position,'conventional',missile.owner);}else{missile.kind='missile-debris';missile.burning=false;missile.lock=false;missile.burnRemaining=0;missile.guidance='disabled';}}
  for(const p of g.projectiles){if(removed.has(p.id))continue;const before=projectileStarts.get(p.id)||p.position;
   let hit=false;
@@ -113,7 +151,7 @@ function tick(g,dt,inputs){
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
 export function snapshot(g,viewer='player'){
  const own=g.ships.find(s=>s.id===viewer)||g.ships[0],target=g.ships.find(s=>s!==own),tr=g.tracks[own.id];
- const contact={id:target.id,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust}:{})};
+ const contact={id:target.id,model:target.model,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust}:{})};
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const projectiles=observedProjectiles(g,own);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});

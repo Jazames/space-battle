@@ -85,7 +85,25 @@ export function createRenderer(canvas){
  const visible=new Set();
  function visual(id,name,diameter,segments,material){visible.add(id);let m=bullets.get(id);if(!m){m=B.MeshBuilder.CreateSphere(name,{diameter:1,segments},scene);m.material=material;m.renderingGroupId=2;m.isPickable=false;bullets.set(id,m);}m.scaling.setAll(diameter);return m;}
  for(const p of s.projectiles){if(p.kind==='fragment')continue;if(p.kind==='missile'||p.kind==='missile-debris'){const id='p'+p.id;visible.add(id);let m=bullets.get(id);if(!m){m=createMissileModel(scene,'Missile '+p.id);bullets.set(id,m);}m.position.copyFrom(relative(p.position));m.updateMissile(p);}else{const m=visual('p'+p.id,p.kind,p.kind==='fragment'?5:12,6,mm);m.position.copyFrom(relative(p.position));}}
- for(const e of s.effects||[]){if(e.type==='impact')continue;if(e.type==='core-ejection'){const id='e'+e.id;visible.add(id);let plume=bullets.get(id);if(!plume){plume=createEnginePlume(scene,'Ejected core '+e.id);bullets.set(id,plume);}plume.position.copyFrom(relative(e.position));plume.rotationQuaternion=B.Quaternion.FromUnitVectorsToRef(new B.Vector3(1,0,0),new B.Vector3(...e.forward),new B.Quaternion());plume.scaling.setAll(Math.max(.1,1-(s.time-e.time)/e.duration));continue;}if(e.type==='nuclear'){const age=Math.max(0,(s.time-e.time)/e.duration),diameter=Math.max(10,e.radius*2*Math.sqrt(age));const cloud=visual('e'+e.id,'white-hot nuclear explosion',diameter,24,explosion);cloud.position.copyFrom(relative(e.position));cloud.visibility=Math.pow(Math.max(0,1-age),.7);const core=visual('ec'+e.id,'white-hot explosion core',diameter*.55,20,explosionCore);core.position.copyFrom(cloud.position);core.visibility=Math.pow(Math.max(0,1-age),2);continue;}const age=(s.time-e.time)/e.duration,m=visual('e'+e.id,e.type+' flash',Math.max(10,e.radius*2*age),12,am);m.position.copyFrom(relative(e.position));m.visibility=Math.max(0,(1-age)*.65);}
+ for(const e of s.effects||[]){if(e.type==='impact')continue;
+  if(e.type==='point-defense'){
+   const flash=visual('pd'+e.id,'Point defense intercept',e.radius,10,explosionCore);
+   const end=relative(e.position),age=(s.time-e.time)/e.duration;
+   flash.position.copyFrom(end);flash.visibility=Math.max(0,1-age);
+   // Draw from the local hull or its observed contact, never a hidden opponent.
+   const source=e.owner===s.own.id?own.root:s.contact.firm&&e.owner===s.contact.id?enemy.root:null;
+   if(source&&source.isEnabled()&&age<.72){
+    const delta=end.subtract(source.position),length=delta.length();
+    if(length>0){
+     const streak=visual('pd-line'+e.id,'Point defense tracer',1,5,explosionCore);
+     streak.position.copyFrom(source.position.add(end).scale(.5));
+     streak.scaling.set(.85,.85,length);
+     streak.rotationQuaternion=B.Quaternion.FromUnitVectorsToRef(new B.Vector3(0,0,1),delta.scale(1/length),new B.Quaternion());
+     streak.visibility=Math.max(0,1-age/.72);
+    }
+   }
+   continue;
+  }if(e.type==='core-ejection'){const id='e'+e.id;visible.add(id);let plume=bullets.get(id);if(!plume){plume=createEnginePlume(scene,'Ejected core '+e.id);bullets.set(id,plume);}plume.position.copyFrom(relative(e.position));plume.rotationQuaternion=B.Quaternion.FromUnitVectorsToRef(new B.Vector3(1,0,0),new B.Vector3(...e.forward),new B.Quaternion());plume.scaling.setAll(Math.max(.1,1-(s.time-e.time)/e.duration));continue;}if(e.type==='nuclear'){const age=Math.max(0,(s.time-e.time)/e.duration),diameter=Math.max(10,e.radius*2*Math.sqrt(age));const cloud=visual('e'+e.id,'white-hot nuclear explosion',diameter,24,explosion);cloud.position.copyFrom(relative(e.position));cloud.visibility=Math.pow(Math.max(0,1-age),.7);const core=visual('ec'+e.id,'white-hot explosion core',diameter*.55,20,explosionCore);core.position.copyFrom(cloud.position);core.visibility=Math.pow(Math.max(0,1-age),2);continue;}const age=(s.time-e.time)/e.duration,m=visual('e'+e.id,e.type+' flash',Math.max(10,e.radius*2*age),12,am);m.position.copyFrom(relative(e.position));m.visibility=Math.max(0,(1-age)*.65);}
  for(const [id,m] of bullets)if(!visible.has(id)){m.dispose();bullets.delete(id);}
  own.updateGun(s.own.gunAzimuth,s.own.gunElevation);
 

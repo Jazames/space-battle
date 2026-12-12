@@ -14,6 +14,11 @@ export function blast(g,position,kind,owner,source=null){const w=WEAPONS[kind];e
 function sync(s){for(const name of ['weapons','engines'])s[name]=s.components.find(c=>c.id===name).health;}
 export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull=0;s.thrust=0;s.throttle=0;s.properAcceleration=[0,0,0];for(const crew of s.crew||[])crew.health=0;g.events.push({time:g.time,type:'destroyed',target:s.id,owner,position:[...s.position]});blast(g,s.position,'nuclear',s.id,s);g.status=g.ships.every(v=>v.destroyed)?'draw':g.ships[0].destroyed?'defeat':'victory';}
 export function penetrate(g,p,s,before,oldPosition){
+ // Apply armor only at this contact. Keep the original projectile intact
+ // for replay and for any other ship it encounters.
+ if(s.model==='Lonestar'&&p.size==='medium'&&(p.kind==='fragment'||p.kind==='round')){
+  p={...p,size:'fine',damage:p.kind==='fragment'?3:35};
+ }
  const start=toLocal(s,sub(before,oldPosition)),end=toLocal(s,sub(p.position,s.position)),hit=firstHullHit(start,end);
  const rawEnergy=(p.damage||7),gunCenter=gunMountLocal(s);
  // Any physical spacecraft contact detonates a live missile, including exposed

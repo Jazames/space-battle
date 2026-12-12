@@ -6,7 +6,7 @@ Select **Lonestar Security** for either ship in Single player scenarios, or choo
 
 Lonestar is the security patrol vessel of Special Task Group Four. Its identifying features are the long slate cylinder, raised stacks of square armor, three ring bands, the gold Texas insignia and the paired side blisters. The badge sits just forward of the blue lens on each side. The longitudinal contact silhouette has a narrow nose and three raised rings.
 
-This release uses the existing 160-unit display length, shared flight model, crew limits, collision representation, damage rules and combat mechanics. The exterior fittings do not grant extra abilities. The flight renderer batches the model in its first pose and uses its existing motion controls and single aft exhaust effect. The arrival sequence is an asset preview. Selecting the ship does not start an automatic docking sequence.
+This release uses the existing 160-unit display length, shared flight model, crew limits, collision representation, and base combat mechanics. Automatic point defense intercepts missiles and slow projectiles within 1 km. Railgun fire bypasses it. Ablative armor reduces moderate fragmentation to fine for the entire match. The flight renderer batches the model in its first pose and uses its existing motion controls and single aft exhaust effect. The arrival sequence is an asset preview. Selecting the ship does not start an automatic docking sequence.
 
 ## Animation and posing
 

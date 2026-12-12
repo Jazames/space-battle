@@ -74,7 +74,7 @@ async function multiplayer(){
 const h=await open(),g=await open();
 for(const p of [h,g])await p.click('[data-multi]');
 await h.selectOption('#networkShip','Fast-Burn-Liner');
-await g.selectOption('#networkShip','Ice-Tow');
+await g.selectOption('#networkShip','Lonestar');
 const signal=async(p,id)=>{await p.click('#'+id);
  await p.waitForFunction(()=>document.querySelector('#outgoing').value.length>0);return p.inputValue('#outgoing')};
 await g.fill('#incoming',await signal(h,'host'));
@@ -84,9 +84,11 @@ await g.fill('#incoming',await signal(h,'host'));
  await h.click('#accept');
 for(const p of [h,g]){await p.waitForFunction(()=>spaceBattle.peer.ready&&spaceBattle.snapshot?.time>.05);
  await p.keyboard.press('Escape')}
-for(const [page,own,other] of [[h,'FAST-BURN LINER','Ice-Tow'],[g,'ICE-TOW','Fast-Burn Liner']]){
+for(const [page,own,other] of [[h,'FAST-BURN LINER','Lonestar Security'],[g,'LONESTAR','Fast-Burn Liner']]){
  await page.waitForFunction(([a,b])=>document.querySelector('#shipModelStatus').textContent.startsWith(a)&&document.querySelector('.contact-card-title')?.textContent===b,[own,other]);
 }
+assert.equal(await h.evaluate(()=>spaceBattle.snapshot.contact.model),'Lonestar');
+assert.equal(await g.evaluate(()=>spaceBattle.snapshot.own.model),'Lonestar');
 console.log('linked');
  await g.keyboard.down('ShiftLeft');
  await g.waitForFunction(()=>spaceBattle.snapshot.own.throttle>.1);
