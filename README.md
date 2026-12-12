@@ -62,7 +62,13 @@ No developer-operated server is required. Google's public STUN assists direct di
 
 Run `npm test` for the regression suite covering orbital stability, ephemerides, catalog assets, geometry, star propagation, persistent throttle, camera axes, barrel slew, per-shard fragmentation, missiles, penetration, nuclear cascades, blackout, sensor/AI isolation and eclipse geometry. The suite builds the static distribution. Browser inspection verified authored-model loading, star rendering, attitude changes, throttle/cutoff, fusion exhaust and railgun cooldown without logged errors. See `IMPLEMENTATION_STATUS.md` for limits of that validation.
 
-Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/BABYLON-LICENSE.md`. Astronomy Engine by Don Cross is MIT licensed; see `vendor/ASTRONOMY-LICENSE.txt` and metadata. HYG by David Nash/Astronomy Nexus uses CC BY-SA 4.0. Solar System Scope maps are CC BY 4.0; NASA/JPL/USGS source terms are preserved in the asset manifest. Both ships use the integrated swivel, carriage and hull in `assets/white-cat-foundry/swivel-variant/Foundry.glb`; no reference screenshot is redistributed.
+Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/BABYLON-LICENSE.md`. Astronomy Engine by Don Cross is MIT licensed; see `vendor/ASTRONOMY-LICENSE.txt` and metadata. HYG by David Nash/Astronomy Nexus uses CC BY-SA 4.0. Solar System Scope maps are CC BY 4.0; NASA/JPL/USGS source terms are preserved in the asset manifest. The White Cat uses the swivel variant. Four additional ships use the supplied Foundry animated exports.
+
+## Fleet selection
+
+Choose your hull and opponent under Single player scenarios. Multiplayer pilots choose their own hull before creating an offer or answer. The browser remembers your selection for subsequent flights, including the tutorial. Only a catalog ID crosses the network.
+
+White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow and Tuf Voyaging currently share one flight and damage model, including hitboxes and firing origin. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
 
 ## Latest gameplay update
 

@@ -19,9 +19,16 @@ export function contactOrientation(own,contact){
 }
 
 // Normalized White Cat silhouette: long spine, broad forward rings, aft drive.
-const rings=[[-1,.17],[-.83,.23],[-.65,.17],[.15,.17],[.38,.44],[.48,.44],[.57,.34],[.69,.34],[.78,.19],[1,.12]];
+const defaultRings=[[-1,.17],[-.83,.23],[-.65,.17],[.15,.17],[.38,.44],[.48,.44],[.57,.34],[.69,.34],[.78,.19],[1,.12]];
 const segments=16;
-function draw(canvas,pose,lost){
+const profiles=new Map([
+ ['Fast-Burn-Liner',[[-1,.22],[-.8,.25],[-.7,.19],[-.2,.19],[-.15,.26],[.88,.26],[1,.2]]],
+ ['Heian-Maru',[[-1,.24],[-.8,.24],[-.72,.16],[-.63,.27],[.7,.27],[.72,.18],[1,.17]]],
+ ['Tuf-Voyaging',[[-1,.22],[-.84,.22],[-.74,.16],[.28,.16],[.36,.33],[.88,.33],[1,.21]]],
+ ['Ice-Tow',[[-1,.42],[.34,.42],[.35,.06],[.65,.06],[.66,.56],[.73,.56],[.75,.18],[1,.18]]]
+]);
+function draw(canvas,pose,lost,model){
+ const rings=profiles.get(model)||defaultRings;
  const width=canvas.clientWidth||180,height=canvas.clientHeight||92,dpr=Math.min(globalThis.devicePixelRatio||1,2);
  if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
  const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -64,10 +71,10 @@ export function createContactCards(container){
     card.title.textContent=contact.name||String(id);card.status.textContent=card.destroyed?'DESTROYED':firm?'SENSOR TRACK':'searching for target';card.element.classList.toggle('is-destroyed',!!card.destroyed);
     card.element.classList.toggle('is-searching',!firm&&!card.destroyed);card.element.classList.toggle('has-last-seen',!!card.pose&&!firm&&!card.destroyed);
     card.element.setAttribute('aria-label',`${contact.name||id}: ${card.destroyed?'destroyed':firm?'sensor track':'searching for target'}${!firm&&card.pose?', last seen orientation':''}`);
-    draw(card.canvas,card.pose,!firm||card.destroyed);
+    card.model=contact.model;draw(card.canvas,card.pose,!firm||card.destroyed,card.model);
    }
    // A sensor may omit a lost track altogether. Retain its last observation.
-   for(const [id,card] of cards)if(!present.has(id)){if(card.destroyed)continue;card.status.textContent='searching for target';card.element.classList.add('is-searching');card.element.classList.toggle('has-last-seen',!!card.pose);draw(card.canvas,card.pose,true);}
+   for(const [id,card] of cards)if(!present.has(id)){if(card.destroyed)continue;card.status.textContent='searching for target';card.element.classList.add('is-searching');card.element.classList.toggle('has-last-seen',!!card.pose);draw(card.canvas,card.pose,true,card.model);}
    container.hidden=cards.size===0;
   },
   reset(){cards.clear();container.replaceChildren();container.hidden=true;}

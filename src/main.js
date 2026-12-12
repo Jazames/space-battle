@@ -1,3 +1,4 @@
+import {shipModel} from './fleet.js';
 import {SimulationClient} from './simulation-client.js';
 import {createMainMenu} from './menu.js';
 import {loadSettings,createOptions,canonicalKey,keyLabel,formatControls} from './settings.js';
@@ -25,7 +26,13 @@ initializeDamageUI();
 const contactCards=createContactCards($('contactCards'));
 const stats=pairs=>pairs.map(([label,value])=>`<div class="stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
 function clearActions(){keys={};pendingFire=pendingLaunch=false;}
+function selectFleet(){
+ const own=role==='local'?menu.fleet.player:shipModel(peer.localModel);
+ const other=role==='local'?menu.fleet.opponent:shipModel(peer.remoteModel);
+ renderer.setFleet(own,other);
+}
 function resetPilot(initialThrottle){
+ selectFleet();
  clearActions();pendingDamage={};resetDamageControls();remoteInput={};
  throttle=initialThrottle;controlFrame='camera';networkClock=0;
  contactCards.reset();results.reset();audio.reset();hud.reset();renderer.resetView();
@@ -44,7 +51,7 @@ function receiveSnapshot(message){
 }
 const peerHandlers={onMessage(message){if(!message||typeof message!=='object')return;if(message.type==='input'&&role==='host'&&!paused&&message.matchId===matchId){const next=sanitizeCommand(message.command);remoteInput={...next,repairCompartment:next.repairCompartment||remoteInput.repairCompartment,isolateCompartment:next.isolateCompartment||remoteInput.isolateCompartment,fire:!!next.fire||!!remoteInput.fire,launch:!!next.launch||!!remoteInput.launch};}if(message.type==='snapshot-wire'&&role==='guest')receiveSnapshot(message);
  if(message.type==='pause'&&role==='guest'&&message.matchId===receivedMatchId){paused=!!message.paused;clearActions();}
- },onState(state,detail){if(state==='connected'){remoteInput={};paused=false;$('pause').textContent='Pause';} $('networkState').textContent=state.toUpperCase()+(detail?' · '+detail:'');$('mode').textContent=state==='connected'?role.toUpperCase()+' / LINK ACTIVE':role.toUpperCase();if(['closed','disconnected','error'].includes(state)&&role!=='local'){paused=true;remoteInput={};clearActions();}}};
+ },onState(state,detail){if(state==='connected'){selectFleet();remoteInput={};paused=false;$('pause').textContent='Pause';} $('networkState').textContent=state.toUpperCase()+(detail?' · '+detail:'');$('mode').textContent=state==='connected'?role.toUpperCase()+' / LINK ACTIVE':role.toUpperCase();if(['closed','disconnected','error'].includes(state)&&role!=='local'){paused=true;remoteInput={};clearActions();}}};
 let peer=new PeerLink(peerHandlers);
 const simulation=new SimulationClient(result=>{if(role==='guest')return;lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
 function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,environmentOptions);game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
@@ -57,7 +64,8 @@ function command(dt,s){
  return {...pendingDamage,throttle,controlFrame,cameraForward:axes.forward,cameraUp:axes.up,cameraRight:axes.right,yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot()};
 }
 function vitals(s){const strain=s.own.strain,crew=s.own.crew;$('crewVitals').innerHTML=crew.map(({name,strain:value,toleranceG,blackout,health=100,unconsciousSeconds=0})=>`<div class="crew-row ${value>=70?'danger':''}"><div><span>${name} · ${toleranceG.toFixed(1)} g</span><strong>${value.toFixed(0)}% strain · ${health.toFixed(0)}% health${health<=0?' · DEAD':blackout>0?' · UNCONSCIOUS '+unconsciousSeconds.toFixed(0)+'s / 120s · '+(s.own.thrust/9.80665>toleranceG?'REDUCE G':blackout.toFixed(1)+'s to wake'):''}</strong></div><div class="vital-track"><i style="width:${value}%"></i></div></div>`).join('');const severity=Math.max(0,Math.min(1,(strain-60)/40));$('space').style.filter=`blur(${severity*5}px)`;$('gunnery').style.filter=`blur(${severity*2}px)`;$('visionFade').style.opacity=severity*.95;$('blackout').style.display=s.own.blackout>0?'flex':'none';}
-function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active});audio.update(s);const threats=s.missileWarnings||[],warning=$('missileWarning');warning.hidden=threats.length===0;const warningText=threats.length?'MISSILE WARNING · '+threats.length+' detected'+(threats.every(t=>t.bearingOnly)?' · bearing only':''):'';if(warning.textContent!==warningText)warning.textContent=warningText;tutorial.update(s);$('flightSchool').disabled=role!=='local'||tutorial.active;contactCards.update(s);updateDamageUI(s);const o=s.own,c=s.contact;
+function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active});audio.update(s);const threats=s.missileWarnings||[],warning=$('missileWarning');warning.hidden=threats.length===0;const warningText=threats.length?'MISSILE WARNING · '+threats.length+' detected'+(threats.every(t=>t.bearingOnly)?' · bearing only':''):'';if(warning.textContent!==warningText)warning.textContent=warningText;tutorial.update(s);$('flightSchool').disabled=role!=='local'||tutorial.active;const target=renderer.opponentModel;
+ contactCards.update({...s,contacts:(s.contacts||[s.contact]).map(c=>c.id===s.contact.id?{...c,name:target.name,model:target.id}:c)});updateDamageUI(s);const o=s.own,c=s.contact;
  $('ownStats').innerHTML=stats([['Hull',o.hull.toFixed(0)+'%'],['Engines / sensors',o.engines.toFixed(0)+' / '+o.sensors.toFixed(0)+'%'],['Railgun health',o.weapons.toFixed(0)+'%'],['Reactor',o.components.find(c=>c.id==='reactor').health.toFixed(0)+'%']]);
  $('locationSummary').textContent=s.environment.body+' · '+s.environment.currentEpoch.slice(0,10)+' UTC';$('trackTitle').textContent=c.destroyed?'TARGET DESTROYED':c.rangeKnown===false?'BEARING ONLY':c.firm?'SENSOR TRACK':'EXTRAPOLATED ESTIMATE';
  $('contactStats').innerHTML=stats([['Range',(c.rangeKnown===false?'~ ':'')+(s.range/1000).toFixed(2)+' km'],['Relative speed',s.relativeSpeed.toFixed(0)+' m/s'],['Uncertainty','±'+c.uncertainty.toFixed(0)+' m']]);$('sensorNote').textContent=c.destroyed?'Destruction confirmed · last observed position':o.sensorBlackout>0?'SENSORS REBOOTING '+o.sensorBlackout.toFixed(1)+' s':'Observation '+Math.max(0,s.time-c.observationTime).toFixed(2)+' s old';
@@ -109,13 +117,13 @@ $('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='gue
 $('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createGame('training',options);environmentOptions=options;reset();$('locationDialog').close();}catch(error){$('locationError').textContent=error.message;}};
 async function signaling(action){
  if($('join').disabled)return;
- $('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=true;
+ $('networkShip').disabled=$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=true;
  try{
   $('networkState').textContent='Gathering connection candidates…';
   if(action==='join'){
    // Prepare the answer on a separate link. Bad offers must leave the
    // current match, menu, and any existing transport intact.
-   const candidate=new PeerLink();
+   const candidate=new PeerLink();candidate.localModel=menu.fleet.player.id;
    try{
     const answer=await candidate.join($('incoming').value);
     if(!$('networkDialog').open){candidate.close();return;}
@@ -125,8 +133,8 @@ async function signaling(action){
    }catch(error){candidate.close();throw error;}
   }
   if(action==='host'||action==='join'){menu.hide();menuOpen=false;audio.unlock();tutorial.stop();}
-  if(action==='host'){role='host';peer.close();resetTransport();reset();$('outgoing').value=await peer.host();}
-  if(action==='reconnect'){if(role!=='host')throw Error('The host creates a new offer; the guest joins that offer.');paused=true;resetTransport();$('outgoing').value=await peer.reconnectHost();}if(action==='accept')await peer.accept($('incoming').value);}catch(e){$('networkState').textContent=e.message;}finally{$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=false;}}
+  if(action==='host'){role='host';peer.close();peer.localModel=menu.fleet.player.id;peer.remoteModel=null;resetTransport();reset();$('outgoing').value=await peer.host();}
+  if(action==='reconnect'){if(role!=='host')throw Error('The host creates a new offer; the guest joins that offer.');paused=true;resetTransport();$('outgoing').value=await peer.reconnectHost();}if(action==='accept')await peer.accept($('incoming').value);}catch(e){$('networkState').textContent=e.message;}finally{$('networkShip').disabled=$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=false;}}
 $('reconnect').onclick=()=>signaling('reconnect');$('host').onclick=()=>signaling('host');$('join').onclick=()=>signaling('join');$('accept').onclick=()=>signaling('accept');$('disconnect').onclick=()=>{peer.close();role='local';remoteInput={};reset();};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('outgoing').value);$('copy').textContent='Copied';}catch{$('outgoing').select();}};
 window.spaceBattle={get game(){return game;},get snapshot(){return role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));},renderer,get peer(){return peer;},reset};
 

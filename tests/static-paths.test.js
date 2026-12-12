@@ -1,3 +1,4 @@
+import {FLEET,shipModel} from '../src/fleet.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
@@ -14,7 +15,7 @@ test('HTML and bundled visual assets resolve below a static deployment subpath',
   for(const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/g))assets.push(match[1]);
  }
  for(const item of [...PLANET_CATALOG,...MOON_CATALOG])for(const key of ['texture','cloudTexture','ringTexture'])if(item[key])assets.push(item[key]);
- assets.push(WHITE_CAT_URL,'./assets/stars/hyg-bright.json');
+ assets.push(...FLEET.flatMap(s=>[s.url,s.image]),'./assets/stars/hyg-bright.json');
  for(const asset of assets){
   const resolved=new URL(asset,base);assert.ok(resolved.pathname.startsWith(base.pathname),asset);
   const info=await stat(path.resolve(decodeURIComponent(resolved.pathname.slice(base.pathname.length))));assert.ok(info.isFile(),asset);
@@ -38,4 +39,16 @@ test('Foundry hull and integrated swivel provide the expected model anchors',asy
   assert.ok(hull.animations.some(a=>a.channels.some(c=>c.target.node===id)));
  }
 
+});
+
+test('fleet IDs resolve only to known ships, including both Ice-Tow drives',async()=>{
+ assert.equal(new Set(FLEET.map(s=>s.id)).size,5);
+ for(const bad of ['../bogus.glb',{},null,undefined,'constructor'])assert.equal(shipModel(bad).id,'white-cat');
+ for(const ship of FLEET.slice(1)){
+  assert.equal(shipModel(ship.id),ship);
+  const b=await readFile(ship.url);
+  const gltf=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)));
+  assert.equal(gltf.nodes.filter(n=>/chemical cluster(\.\d+)? \/ Carbon/i.test(n.name)).length,ship.id==='Ice-Tow'?2:1);
+  assert.ok(gltf.animations.length>0);
+ }
 });

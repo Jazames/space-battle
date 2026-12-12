@@ -1,3 +1,4 @@
+import {shipModel} from './fleet.js';
 // Manual, non-trickle signaling. One PeerLink represents exactly one remote player.
 const PROTOCOL = 'space-battle';
 const VERSION = 2;
@@ -73,7 +74,7 @@ export class PeerLink {
     this.channel = channel;
     channel.onopen = () => {
       if (this.channel !== channel) return;
-      channel.send(JSON.stringify({ protocol: PROTOCOL, version: VERSION, kind: 'hello', role: this.role }));
+      channel.send(JSON.stringify({ protocol: PROTOCOL, version: VERSION, kind: 'hello', role: this.role, model: shipModel(this.localModel).id }));
       this.handshakeTimer = setTimeout(() => this._fail('Peer protocol handshake timed out.'), 10000);
     };
     channel.onmessage = event => {
@@ -84,6 +85,7 @@ export class PeerLink {
       if (packet?.protocol !== PROTOCOL || packet?.version !== VERSION) { this._fail('Incompatible peer protocol.'); return; }
       if (packet.kind === 'hello' && packet.role === (this.role === 'host' ? 'guest' : 'host')) {
         clearTimeout(this.handshakeTimer);
+        this.remoteModel = shipModel(packet.model).id;
         this.ready = true;
         this._state('connected');
       } else if (packet.kind === 'chunk' && this.ready) {

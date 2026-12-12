@@ -1,0 +1,13 @@
+// Wire IDs select local assets only. Unknown IDs fall back to White Cat.
+const ships=[
+ ['white-cat','White Cat','Cargo ship','./assets/white-cat-foundry/swivel-variant/Foundry'],
+ ['Fast-Burn-Liner','Fast-Burn Liner','Passenger liner'],
+ ['Heian-Maru','Heian Maru','Dronescoop carrier'],
+ ['Ice-Tow','Ice-Tow','Twin-drive tractor'],
+ ['Tuf-Voyaging','Tuf Voyaging','Grapple ship']
+];
+export const FLEET=ships.map(([id,name,role,path])=>{
+ const base=path||'./assets/foundry-animated/'+id+'/'+id;
+ return {id,name,role,url:base+'.glb',image:base+'.png'};
+});
+export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];

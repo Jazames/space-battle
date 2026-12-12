@@ -1,3 +1,4 @@
+import {FLEET} from './fleet.js';
 import {createImpactSparks} from './impact-sparks.js';
 import {createFlightCamera} from './flight-camera.js';
 import {createFragmentRenderer} from './fragment-renderer.js';
@@ -13,7 +14,7 @@ import {solarVisibility} from './celestial-geometry.js';
 import {MODEL_BY_ID,createBodyModel} from './catalog.js';
 // Renderer contract: camera-relative SI positions. Replace createShip for authored assets.
 const B=globalThis.BABYLON;
-export function createShip(scene,name,enemy=false){return createWhiteCatShip(scene,name,enemy);}
+export function createShip(scene,name,enemy=false,model){return createWhiteCatShip(scene,name,enemy,model);}
 export function createRenderer(canvas){
  const engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;scene.clearColor=new B.Color4(.009,.019,.038,1);scene.setRenderingAutoClearDepthStencil(2,false,false,false);
  const sparks=createImpactSparks(scene);
@@ -21,7 +22,18 @@ export function createRenderer(canvas){
  const orbitControls=attachOrbitControls(canvas,camera),flightCamera=createFlightCamera(camera,orbitControls,B);
  camera.lowerRadiusLimit=110;camera.upperRadiusLimit=1600;camera.minZ=.5;camera.maxZ=2e10;camera.wheelPrecision=.8;camera.panningSensibility=0;camera._useCtrlForPanning=false;camera._panningMouseButton=1;
  const sun=new B.DirectionalLight('Sun',new B.Vector3(-.5,-.4,.8),scene);sun.intensity=2;const ambient=new B.HemisphericLight('Earthlight',new B.Vector3(0,1,0),scene);ambient.intensity=.3;ambient.groundColor=new B.Color3(.02,.04,.07);
- const own=createShip(scene,'White Cat'),enemy=createShip(scene,'Opponent',true);const rcsPlumes=createRCSPlumes(scene,own.root);
+ let own,enemy,rcsPlumes;
+ function setFleet(player=FLEET[0],opponent=FLEET[0]){
+  if(own?.model!==player){
+   own?.root.dispose();
+   own=createShip(scene,player.name,false,player);
+   rcsPlumes=player===FLEET[0]?createRCSPlumes(scene,own.root):null;
+  }
+  if(enemy?.model!==opponent){
+   enemy?.root.dispose();
+   enemy=createShip(scene,'Opponent',true,opponent);
+  }
+ }
  const am=new B.StandardMaterial('fragment envelope',scene);am.useLogarithmicDepth=true;am.emissiveColor=new B.Color3(.08,.27,.4);am.alpha=.13;am.backFaceCulling=false;
  const explosion=new B.StandardMaterial('white-hot nuclear cloud',scene);explosion.useLogarithmicDepth=true;explosion.emissiveColor=new B.Color3(1,.97,.9);explosion.disableLighting=true;explosion.alpha=.8;explosion.alphaMode=B.Engine.ALPHA_ADD;explosion.disableDepthWrite=true;
  const explosionCore=new B.StandardMaterial('white-hot nuclear core',scene);explosionCore.useLogarithmicDepth=true;explosionCore.emissiveColor=new B.Color3(1,1,1);explosionCore.disableLighting=true;explosionCore.alpha=.9;explosionCore.alphaMode=B.Engine.ALPHA_ADD;explosionCore.disableDepthWrite=true;
@@ -47,11 +59,11 @@ export function createRenderer(canvas){
   return {root,globe,texture:tex,dispose(){tex.dispose();root.dispose(false,true);}};
  }
  const stars=createStarfield(scene);stars.ready.catch(error=>console.error('Real star catalog failed to load',error));
- own.root.getChildMeshes().forEach(m=>m.renderingGroupId=2);enemy.root.getChildMeshes().forEach(m=>m.renderingGroupId=2);
+
  const marker=B.MeshBuilder.CreateSphere('contact beacon',{diameter:70,segments:12},scene),mm=new B.StandardMaterial('contact marker',scene);mm.useLogarithmicDepth=true;mm.emissiveColor=new B.Color3(1,.35,.15);marker.material=mm;marker.renderingGroupId=2;const fragments=createFragmentRenderer(scene,mm);
  const bullets=new Map();let last=null,viewShip=null;
  function resetView(){flightCamera.reset();sparks.update([],0,[0,0,0]);fragments.update([],[0,0,0]);viewShip=null;last=null;camera.alpha=-Math.PI/2;camera.beta=1.30;camera.radius=600;camera.upVector=new B.Vector3(0,1,0);camera.setTarget(new B.Vector3(0,0,110));for(const key of ['inertialAlphaOffset','inertialBetaOffset','inertialRadiusOffset','inertialPanningX','inertialPanningY'])camera[key]=0;for(const mesh of bullets.values())mesh.dispose();bullets.clear();}
- function render(s){if(!s)return;if(viewShip!==s.own.id){viewShip=s.own.id;flightCamera.reset();}flightCamera.update(s.own);last=s;rcsPlumes.update(s.own.rcs,s.time);const origin=s.own.position;const relative=p=>new B.Vector3(p[0]-origin[0],p[1]-origin[1],p[2]-origin[2]);own.root.position.set(...modelOffsetWorld(s.own).map(v=>-v));const f=s.own.forward||[1,0,0];const up=new B.Vector3(...(s.own.up||[0,1,0]));own.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...f),up,B.Vector3.Cross(new B.Vector3(...f),up));own.plume.setEnabled((s.own.engineThrust??s.own.thrust)>.1);own.plume.setKind(s.own.driveMode==='chemical'&&s.own.damage?.fusion.state!=='ejecting'?'chemical':'fusion');own.plume.scaling.x=(s.own.driveMode==='chemical'?.12:1)*(s.own.damage?.fusion.state==='ejecting'?2:1)*(.45+(s.own.thrust||0)/(12*9.80665));own.root.setEnabled(s.own.hull>0);
+ function render(s){if(!s)return;if(!own)setFleet();if(viewShip!==s.own.id){viewShip=s.own.id;flightCamera.reset();}flightCamera.update(s.own);last=s;rcsPlumes?.update(s.own.rcs,s.time);const origin=s.own.position;const relative=p=>new B.Vector3(p[0]-origin[0],p[1]-origin[1],p[2]-origin[2]);own.root.position.set(...modelOffsetWorld(s.own).map(v=>-v));const f=s.own.forward||[1,0,0];const up=new B.Vector3(...(s.own.up||[0,1,0]));own.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...f),up,B.Vector3.Cross(new B.Vector3(...f),up));for(const plume of own.plumes){plume.setEnabled((s.own.engineThrust??s.own.thrust)>.1);plume.setKind(s.own.driveMode==='chemical'&&s.own.damage?.fusion.state!=='ejecting'?'chemical':'fusion');plume.scaling.x=(s.own.driveMode==='chemical'?.12:1)*(s.own.damage?.fusion.state==='ejecting'?2:1)*(.45+(s.own.thrust||0)/(12*9.80665));}own.root.setEnabled(s.own.hull>0);
  enemy.root.position.copyFrom(relative(s.contact.position).subtract(new B.Vector3(...modelOffsetWorld({...s.contact,forward:s.contact.forward||s.own.forward,up:s.contact.up||[0,1,0]}))));enemy.root.setEnabled(s.contact.firm&&s.contact.hull!==0);const ef=s.contact.forward||f.map(x=>-x);const eu=new B.Vector3(...(s.contact.up||[0,1,0]));enemy.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...ef),eu,B.Vector3.Cross(new B.Vector3(...ef),eu));marker.position.copyFrom(enemy.root.position);marker.setEnabled(true);marker.scaling.setAll(Math.max(1,camera.radius/300));mm.emissiveColor=s.contact.firm?new B.Color3(1,.35,.15):new B.Color3(.7,.6,.2);
  const env=s.environment;stars.update(env,s.own.position);
  if(env){
@@ -83,7 +95,7 @@ export function createRenderer(canvas){
  function cameraAxes(){const forward=camera.getForwardRay().direction.normalize(),right=B.Vector3.Cross(forward,camera.upVector).normalize(),up=B.Vector3.Cross(right,forward).normalize();return {forward:forward.asArray(),right:right.asArray(),up:up.asArray()};}
  function aimDirection(x,y,range){const box=canvas.getBoundingClientRect(),ray=scene.createPickingRay((x-box.left)*engine.getRenderWidth()/box.width,(y-box.top)*engine.getRenderHeight()/box.height,B.Matrix.Identity(),camera);const muzzle=last?new B.Vector3(...muzzlePosition(last.own).map((v,i)=>v-last.own.position[i])):B.Vector3.Zero();return ray.origin.add(ray.direction.scale(range)).subtract(muzzle).normalize().asArray();}
  function project(position,origin){const p=new B.Vector3(...position.map((v,i)=>v-origin[i])),v=B.Vector3.Project(p,B.Matrix.Identity(),scene.getTransformMatrix(),camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight())),box=canvas.getBoundingClientRect();return {x:v.x*box.width/engine.getRenderWidth(),y:v.y*box.height/engine.getRenderHeight(),visible:B.Vector3.Dot(p.subtract(camera.position),camera.getForwardRay().direction)>0&&v.z>=0&&v.z<=1};}
- return {render,resetView,scene,engine,camera,project,cameraAxes,aimDirection,dispose:()=>{stars.dispose();engine.dispose();}};
+ return {render,setFleet,get opponentModel(){return enemy?.model||FLEET[0];},resetView,scene,engine,camera,project,cameraAxes,aimDirection,dispose:()=>{stars.dispose();engine.dispose();}};
 }
 
 

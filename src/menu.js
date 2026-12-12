@@ -1,5 +1,36 @@
+import {FLEET,shipModel} from './fleet.js';
+function fleetPicker(menu){
+ const choices=FLEET.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('');
+ let saved={};
+ try{saved=JSON.parse(localStorage.getItem('white-cat-fleet')||'{}')||{};}catch{}
+ const selection={player:shipModel(saved.player),opponent:shipModel(saved.opponent)};
+ const player=menu.querySelector('#playerShip'),opponent=menu.querySelector('#opponentShip');
+ const network=document.createElement('label');
+ network.innerHTML='Your ship <select id="networkShip" aria-label="Your multiplayer ship"></select>';
+ document.querySelector('#networkDialog h2').after(network);
+ const remote=network.querySelector('select');
+ function refresh(){
+  for(const [side,selector] of [['player',player],['opponent',opponent]]){
+   const ship=selection[side],panel=selector.parentElement;
+   selector.value=ship.id;
+   panel.querySelector('img').src=ship.image;
+   panel.querySelector('small').textContent=ship.role;
+  }
+  remote.value=selection.player.id;
+ }
+ for(const selector of [player,opponent,remote]){
+  selector.innerHTML=choices;
+  selector.onchange=()=>{
+   selection[selector===opponent?'opponent':'player']=shipModel(selector.value);
+   refresh();
+   try{localStorage.setItem('white-cat-fleet',JSON.stringify({player:selection.player.id,opponent:selection.opponent.id}));}catch{}
+  };
+ }
+ refresh();
+ return selection;
+}
 export function createMainMenu({singlePlayer,multiplayer,options,tutorial}){
- const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Two White Cats, 160 km apart, accelerating toward each other. Twenty seconds of railgun travel separates you at launch. Survive and destroy your opponent.</p><button data-dogfight class="primary">Launch dogfight</button></article><button data-back>Back</button></section>';document.body.append(menu);
+ const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Start 160 km apart, accelerating toward each other. All hulls share the same flight and damage rules.</p><div class="ship-picker"><label>Your ship<select id="playerShip" aria-label="Your ship"></select><img alt="" loading="lazy"><small></small></label><label>Opponent<select id="opponentShip" aria-label="Opponent ship"></select><img alt="" loading="lazy"><small></small></label></div><button data-dogfight class="primary">Launch dogfight</button></article><button data-back>Back</button></section>';document.body.append(menu);
  const nav=menu.querySelector('nav'),scenarios=menu.querySelector('[data-scenarios]');menu.querySelector('[data-single]').onclick=()=>{nav.hidden=true;scenarios.hidden=false;};menu.querySelector('[data-back]').onclick=()=>{nav.hidden=false;scenarios.hidden=true;};menu.querySelector('[data-dogfight]').onclick=singlePlayer;menu.querySelector('[data-multi]').onclick=multiplayer;menu.querySelector('[data-options]').onclick=options;menu.querySelector('[data-tutorial]').onclick=tutorial;
- return {show(){menu.hidden=false;document.body.classList.add('in-menu');nav.hidden=false;scenarios.hidden=true;},hide(){menu.hidden=true;document.body.classList.remove('in-menu');}};
+ return {fleet:fleetPicker(menu),show(){menu.hidden=false;document.body.classList.add('in-menu');nav.hidden=false;scenarios.hidden=true;},hide(){menu.hidden=true;document.body.classList.remove('in-menu');}};
 }
