@@ -68,7 +68,7 @@ Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/
 
 Choose your hull and opponent under Single player scenarios. Multiplayer pilots choose their own hull before creating an offer or answer. The browser remembers your selection for subsequent flights, including the tutorial. Only a catalog ID crosses the network.
 
-White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow and Tuf Voyaging currently share one flight and damage model, including hitboxes and firing origin. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
+White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging and [Lonestar Security](assets/foundry-animated/Lonestar/README.md) currently share one flight and damage model, including hitboxes and firing origin. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
 
 ## Latest gameplay update
 

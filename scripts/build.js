@@ -6,7 +6,7 @@ for(const f of ['index.html','style.css','flight-ui.css','contact-cards.css','tu
 for(const f of ['src','vendor'])await cp(f,'dist/'+f,{recursive:true});
 await cp('assets','dist/assets',{recursive:true,filter:source=>{
  const path=source.replaceAll('\\','/');
- if(/^assets\/(white-cat|foundry-|tuf-forward-crane)/.test(path)){
+ if(/^assets\/(white-cat|foundry-|tuf-forward-crane|lonestar-studies)/.test(path)){
   return FLEET.some(ship=>[ship.url,ship.image].some(file=>file.slice(2)===path||file.slice(2).startsWith(path+'/')));
  }
  return true;

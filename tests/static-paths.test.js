@@ -42,7 +42,8 @@ test('Foundry hull and integrated swivel provide the expected model anchors',asy
 });
 
 test('fleet IDs resolve only to known ships, including both Ice-Tow drives',async()=>{
- assert.equal(new Set(FLEET.map(s=>s.id)).size,5);
+ assert.equal(new Set(FLEET.map(s=>s.id)).size,FLEET.length);
+ for(const id of ['white-cat','Fast-Burn-Liner','Heian-Maru','Ice-Tow','Tuf-Voyaging','Lonestar'])assert.equal(shipModel(id).id,id);
  for(const bad of ['../bogus.glb',{},null,undefined,'constructor'])assert.equal(shipModel(bad).id,'white-cat');
  for(const ship of FLEET.slice(1)){
   assert.equal(shipModel(ship.id),ship);
@@ -51,4 +52,23 @@ test('fleet IDs resolve only to known ships, including both Ice-Tow drives',asyn
   assert.equal(gltf.nodes.filter(n=>/chemical cluster(\.\d+)? \/ Carbon/i.test(n.name)).length,ship.id==='Ice-Tow'?2:1);
   assert.ok(gltf.animations.length>0);
  }
+});
+
+test('Lonestar supplies its display rig and a single six-second preview',async()=>{
+ const file=await readFile(shipModel('Lonestar').url);
+ const {nodes,animations,accessors}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+ assert.equal(animations.length,1);
+ const clip=animations[0];
+ const targets=new Set(clip.channels.map(c=>nodes[c.target.node].name));
+ assert.ok(targets.has('Docking sleeve'));
+ assert.equal([...targets].filter(name=>name.startsWith('Dock shoe ')).length,8);
+ assert.equal([...targets].filter(name=>name.startsWith('Rotating bezel ')).length,2);
+ assert.equal([...targets].filter(name=>name.startsWith('Watch light ')).length,6);
+ for(const {input} of clip.samplers){
+  const {min,max}=accessors[input];
+  assert.ok(Math.abs(min[0]-1/24)<.0001);
+  assert.ok(Math.abs(max[0]-6)<.0001);
+ }
+ assert.equal(nodes.filter(n=>n.name.startsWith('White cap ')&&n.mesh==null).length,4);
+ assert.equal(nodes.filter(n=>n.name.startsWith('Fairing ')&&n.mesh==null).length,4);
 });
