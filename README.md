@@ -80,7 +80,7 @@ Fusion full throttle reaches 12 g. Pilot tolerance is 6 g and engineer tolerance
 
 ## Fairness and release validation
 
-F4 opens the local AI audit view with its believed target position, observation age, uncertainty, aim and firing reason. AI receives a copied whitelist of its own state plus its observed track. Tests alter hidden position, thrust, attitude, hull and sensors and verify identical decisions until observation. Kill outcomes and combat controls use observed destruction, preventing premature outcome information. The AI can still aim precisely and react each simulation step; difficulty/reaction-time tuning remains a design choice.
+F4 opens the local AI audit view with its believed target position, observation age, uncertainty, aim and firing reason. AI receives a copied whitelist of its own state plus its observed track. Tests alter hidden position, thrust, attitude, hull and sensors and verify identical decisions until observation. Kill outcomes and combat controls use observed destruction, preventing premature outcome information. All pilots refresh their observations every 0.35 seconds and use the same prediction logic.
 
 The uncertainty HUD draws a dashed radius around blind estimates. Reactor health and critical component/hull warnings are shown. Eclipse candidates are filtered for possible alignment including target-radius parallax before the four-occluder budget is applied.
 
@@ -143,7 +143,7 @@ First-time visits show a paused tutorial invitation. Five selectable hands-on le
 
 ## Game menu and onboard audio
 
-The game opens at a four-item main menu: Single player scenarios, Multiplayer, Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The AI holds this head-on course for the opening five seconds, then maneuvers. Tutorial practice is separate.
+The game opens at a four-item main menu: Single player scenarios, Multiplayer, Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The usual opening approach lasts five seconds unless an evasive maneuver starts sooner. Tutorial practice is separate.
 
 Options save volume and keyboard bindings in local browser storage; duplicate keys swap assignments, and Controls/tutorial instructions reflect the bindings. Audio is synthesized locally after a user gesture, with distinct sounds only for your own actual railgun shots, your living crew becoming unconscious, and newly detected missile warnings. No distant shots or explosion sounds are generated. Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
 
@@ -152,7 +152,22 @@ Options save volume and keyboard bindings in local browser storage; duplicate ke
 
 Victory opens the debrief immediately upon confirmation. Defeat and mutual destruction wait for the loss animation. The debrief appears with elapsed time, own shots, remaining hull and surviving crew. Fly again restarts; Main menu exits. Multiplayer rematches are host-controlled. Tutorial prompts and lessons suppress the debrief.
 
-Options now persist Easy, Standard or Hard opponents. Reaction cadence, bounded aim error, engagement steering, evasive direction, heat management and fine-fragment missile defense use only own state and sensor observations. Only Lonestar Security launches missiles automatically, and only in Dogfight. It uses conventional missiles while it has a firm track, subject to the existing cooldown and ammunition limits. Manual launch controls are unchanged. Seeded automated dogfights complete in roughly 69–74 seconds; these are repeatable regression scenarios, not a prediction of every human encounter. Run node scripts/playtest.js to reproduce.
+### Opponent difficulty
+
+Select a pilot in Options. The choice persists between sessions. Medium replaces Standard, including for existing saves. Sensor capability, observation timing and aim prediction are identical across levels.
+
+| Level | Flight | Fire |
+| --- | --- | --- |
+| Novice | Dodge every third observed shot | Return one or two shots per incoming volley |
+| Easy | Alternate sides, aim for a 2 km offset at arrival and return to the initial intercept path | Three shots about every ten seconds |
+| Medium | Aim for a 4 km offset in a random direction | Regular firing cadence and cooling breaks |
+| Hard | Change dodge directions unpredictably and try to hold 50 km | Fire at the highest sustainable pace with a valid solution |
+
+Detected shots within 1.25 seconds of one another form a volley. Fragments from one shot count once. Short flight times, thrust limits and crew strain can prevent a full dodge. Heian Maru and Ice-Tow retain their straight outbound flight on every level.
+
+Only Lonestar Security launches missiles automatically in Dogfight. Medium uses the normal cooldown. Hard schedules a salvo of one to four conventional missiles at the start and every three minutes thereafter. Each launch still requires a firm track, available ammunition and a ready launcher. Manual controls are unchanged.
+
+Run `node scripts/playtest.js` for seeded AI matches. Two Novice pilots will wait for one another to shoot.
 
 Snapshots omit duplicated data, send object deltas with periodic full baselines, and reuse encoded JSON. The guest renders with a 75 ms movement buffer and at most 100 ms extrapolation. Lost contacts and blackout take effect immediately. Manual reconnect preserves the host match: host creates a reconnect offer, guest joins it, host accepts the answer. No host migration or page-reload recovery is provided. Remote controls are bounded and diagnostic/state-change fields are rejected. Both players should run the same build.
 

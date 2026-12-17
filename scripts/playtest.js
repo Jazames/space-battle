@@ -1,3 +1,4 @@
+import {levels} from '../src/ai-behavior.js';
 import {performance} from 'node:perf_hooks';
 import {createGame,step} from '../src/sim.js';
 import {aiObservation} from '../src/ai-observation.js';
@@ -7,7 +8,7 @@ import {observedProjectiles} from '../src/sensors.js';
 // World state below is used only to stop the match and report its outcome.
 const duration=Number(process.argv.find(v=>v.startsWith('--seconds='))?.split('=')[1])||180;
 const dt=.1;
-for(const difficulty of ['easy','standard','hard']){
+for(const difficulty of levels){
  let seed=94512;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const game=createGame('dogfight'),states=Object.fromEntries(game.ships.map(s=>[s.id,{}]));
  const started=performance.now();let blackouts=0,maxStrain=0,peakHeat=0,minRange=Infinity,maxRange=0;
@@ -15,7 +16,7 @@ for(const difficulty of ['easy','standard','hard']){
   const inputs={};
   for(const ship of game.ships){
    const o=aiObservation(ship,game.tracks[ship.id],game.time,observedProjectiles(game,ship));
-   inputs[ship.id]=aiCommand(o.own,o.track,o.time,{projectiles:o.projectiles,state:states[ship.id],difficulty});
+   inputs[ship.id]=aiCommand(o.own,o.track,o.time,{projectiles:o.projectiles,state:states[ship.id],scenario:game.scenario,difficulty});
   }
   step(game,Math.min(dt,duration-game.time),inputs);
   const range=len(sub(game.ships[0].position,game.ships[1].position));minRange=Math.min(minRange,range);maxRange=Math.max(maxRange,range);

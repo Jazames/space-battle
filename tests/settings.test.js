@@ -11,9 +11,9 @@ test('dogfight starts twenty seconds of railgun range apart with converging acce
 });
 test('nuclear destruction lingers for eight seconds',()=>{const g=createGame();destroy(g,g.ships[1],'player');assert.equal(g.effects.find(e=>e.type==='nuclear').duration,8);for(let i=0;i<5;i++)step(g,1);assert.ok(g.effects.some(e=>e.type==='nuclear'));});
 
-test('difficulty persists with standard fallback for absent or invalid values',()=>{
- for(const difficulty of ['easy','standard','hard'])assert.equal(loadSettings({getItem:()=>JSON.stringify({difficulty})}).difficulty,difficulty);
- for(const raw of ['{}','{"difficulty":"omniscient"}','null','{bad'])assert.equal(loadSettings({getItem:()=>raw}).difficulty,'standard');
+test('difficulty persists with Medium fallback for legacy, absent or invalid values',()=>{
+ for(const difficulty of ['novice','easy','medium','hard'])assert.equal(loadSettings({getItem:()=>JSON.stringify({difficulty})}).difficulty,difficulty);
+ for(const raw of ['{}','{"difficulty":"standard"}','{"difficulty":"omniscient"}','null','{bad'])assert.equal(loadSettings({getItem:()=>raw}).difficulty,'medium');
 });
 
 test('Z decreases throttle and X cuts it, preserving custom bindings on migration',()=>{
