@@ -15,11 +15,11 @@ import {MODEL_BY_ID,createBodyModel} from './catalog.js';
 // Renderer contract: camera-relative SI positions. Replace createShip for authored assets.
 const B=globalThis.BABYLON;
 export function createShip(scene,name,enemy=false,model){return createWhiteCatShip(scene,name,enemy,model);}
-export function createRenderer(canvas){
+export function createRenderer(canvas,settings){
  const engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true}),scene=new B.Scene(engine);scene.useRightHandedSystem=true;scene.clearColor=new B.Color4(.009,.019,.038,1);scene.setRenderingAutoClearDepthStencil(2,false,false,false);
  const sparks=createImpactSparks(scene);
  const camera=new B.ArcRotateCamera('orbit',-Math.PI/2,1.30,600,new B.Vector3(0,0,110),scene);camera.inputs.clear();
- const orbitControls=attachOrbitControls(canvas,camera),flightCamera=createFlightCamera(camera,orbitControls,B);
+ const orbitControls=attachOrbitControls(canvas,camera,settings),flightCamera=createFlightCamera(camera,orbitControls,B);
  camera.lowerRadiusLimit=110;camera.upperRadiusLimit=1600;camera.minZ=.5;camera.maxZ=2e10;camera.wheelPrecision=.8;camera.panningSensibility=0;camera._useCtrlForPanning=false;camera._panningMouseButton=1;
  const sun=new B.DirectionalLight('Sun',new B.Vector3(-.5,-.4,.8),scene);sun.intensity=2;const ambient=new B.HemisphericLight('Earthlight',new B.Vector3(0,1,0),scene);ambient.intensity=.3;ambient.groundColor=new B.Color3(.02,.04,.07);
  let own,enemy,rcsPlumes;

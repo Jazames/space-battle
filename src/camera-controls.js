@@ -1,7 +1,7 @@
-export function attachOrbitControls(canvas,camera){
+export function attachOrbitControls(canvas,camera,settings={}){
  let orbitDrag=null;
  canvas.addEventListener('pointerdown',e=>{if(e.button!==2)return;e.preventDefault();orbitDrag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener('pointermove',e=>{if(!orbitDrag||e.pointerId!==orbitDrag.id)return;camera.alpha+=(e.clientX-orbitDrag.x)*.006;camera.beta=Math.max(.05,Math.min(Math.PI-.05,camera.beta-(e.clientY-orbitDrag.y)*.006));orbitDrag.x=e.clientX;orbitDrag.y=e.clientY;});
+ canvas.addEventListener('pointermove',e=>{if(!orbitDrag||e.pointerId!==orbitDrag.id)return;camera.alpha+=(e.clientX-orbitDrag.x)*.006;camera.beta=Math.max(.05,Math.min(Math.PI-.05,camera.beta+(e.clientY-orbitDrag.y)*(settings.invertCameraY ? .006 : -.006)));orbitDrag.x=e.clientX;orbitDrag.y=e.clientY;});
  const stopOrbit=e=>{if(orbitDrag?.id===e.pointerId){orbitDrag=null;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}};
  canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',()=>orbitDrag=null);
 

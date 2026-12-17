@@ -39,8 +39,8 @@ export function surface(canvas){
  ctx.font='11px ui-monospace, monospace';
  return {ctx,w,h};
 }
-export function createMap(canvas,hud,focus){
- const camera={...home},controls=attachOrbitControls(canvas,camera);
+export function createMap(canvas,hud,focus,settings){
+ const camera={...home},controls=attachOrbitControls(canvas,camera,settings);
  let radius=250000,hits=[],next=0;
  const reset=()=>{controls.reset();Object.assign(camera,home);next=0;};
  document.getElementById('resetMap').onclick=reset;

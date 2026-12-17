@@ -68,14 +68,14 @@ function instruments({ctx:g,w,h},s,zoom,selected,quality){
  }
 }
 
-export function createCockpit(renderer,hud){
+export function createCockpit(renderer,hud,settings){
  const bridge=$('bridge'),divider=$('divider'),pilot=$('pilotFeed'),combat=$('space');
  let current,zoom=1,nextPilot=0,nextVitals=0;
  function focus(id){
   const target=current?.contacts?.find(c=>c.id===id);
   if(target){renderer.focus(target.position);if(bridge.dataset.full==='F3')toggle('F2');}
  }
- const map=createMap($('mapFeed'),hud,focus);
+ const map=createMap($('mapFeed'),hud,focus,settings);
  combat.ondblclick=()=>focus(hud.selected);
  pilot.oncontextmenu=e=>e.preventDefault();
  pilot.onwheel=e=>{
