@@ -36,9 +36,10 @@ test('standard AI damages coasting and powered straight targets using only senso
  }finally{Math.random=originalRandom;}
 });
 
-test('stable own identity breaks mirrored evasive turns without hidden state',()=>{
+test('medium chooses different evasive directions for different random draws',()=>{
  const o=setup(),p={id:5,kind:'round',owner:'other',position:o.own.position.map((v,i)=>v+o.own.forward[i]*10000),velocity:o.own.velocity.map((v,i)=>v-o.own.forward[i]*2000)};
- const first=aiCommand({...o.own,id:'player'},o.track,0,{projectiles:[p]}),second=aiCommand({...o.own,id:'enemy'},o.track,0,{projectiles:[p]});
+ const fly=random=>aiCommand(o.own,o.track,0,{projectiles:[p],random});
+ const first=fly(()=>0),second=fly(()=>.5);
  assert.equal(first.tactic,'evade');assert.equal(second.tactic,'evade');assert.ok(first.yaw*second.yaw<0);assert.equal(first.launch,false);assert.equal(second.launch,false);
 });
 
