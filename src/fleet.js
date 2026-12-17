@@ -14,3 +14,5 @@ export const FLEET=ships.map(([id,name,role,path])=>{
 export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];
 // These AI freighters maintain a steady outbound course under fire.
 export const fliesOutbound=model=>model==='Heian-Maru'||model==='Ice-Tow';
+// Least fragment grade that can penetrate this hull in the damage model.
+export const penetratingSize=model=>model==='Lonestar'?'large':'medium';

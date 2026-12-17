@@ -41,7 +41,7 @@ export function createGame(scenario='training',options={}){
   const outbound=s.id==='enemy'&&aiScenarios.has(scenario)&&fliesOutbound(s.model);
   initializeFlight(s,outbound?sub(s.position,other.position):sub(other.position,s.position));
  }
- for(const s of ships){const t=ships.find(t=>t!==s);s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:[...t.forward],up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
+ for(const s of ships){const t=ships.find(t=>t!==s);s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={model:t.model,position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:[...t.forward],up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
  if(scenario==='dogfight')for(const s of ships){s.throttle=.15;s.thrust=MAX_FUSION_ACCELERATION*.15;s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);const other=ships.find(t=>t!==s);g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;}
  recordHistory(g);return g;
 }

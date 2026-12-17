@@ -1,3 +1,4 @@
+import {penetratingSize} from './fleet.js';
 import {fragmentVelocity,SHOT_VERSION} from './shot-seed.js';
 import {damageThruster} from './rcs.js';
 import {gunMountLocal} from './ship-geometry.js';
@@ -22,7 +23,7 @@ export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull
 export function penetrate(g,p,s,before,oldPosition){
  // Apply armor only at this contact. Keep the original projectile intact
  // for replay and for any other ship it encounters.
- if(s.model==='Lonestar'&&p.size==='medium'&&(p.kind==='fragment'||p.kind==='round')){
+ if(penetratingSize(s.model)==='large'&&p.size==='medium'&&(p.kind==='fragment'||p.kind==='round')){
   p={...p,size:'fine',damage:p.kind==='fragment'?3:35};
  }
  const start=toLocal(s,sub(before,oldPosition)),end=toLocal(s,sub(p.position,s.position)),hit=firstHullHit(start,end);

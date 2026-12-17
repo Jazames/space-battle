@@ -45,4 +45,25 @@ test('medium chooses different evasive directions for different random draws',()
 
 test('AI sizes moderate footprint at intercept and caps uncertainty-driven spread',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js');const o=setup();const command=(time,uncertainty=0)=>tacticalCommand(o.own,{...o.track,uncertainty},0,{},()=>({direction:o.own.gunDirection,time,distance:8000*time,reachable:true}));const diameter=c=>2*Math.tan(c.shot.dispersion)*8000*(c.flightTime-c.shot.delay);for(const t of [1,5,20,120]){const c=command(t);c.flightTime=t;assert.ok(diameter(c)>=150-1e-8&&diameter(c)<=300+1e-8);assert.equal(c.shot.size,'medium');}const clear=command(5),uncertain=command(5,1000);assert.ok(uncertain.shot.dispersion>clear.shot.dispersion);assert.ok(Math.abs(2*Math.tan(uncertain.shot.dispersion)*8000*(5-uncertain.shot.delay)-300)<1e-8);});
 
-test('coarse precision fire requires a stable fresh near-term solution and reverts on uncertainty',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js'),o=setup(),state={};const command=(time,uncertainty=1,flight=3)=>tacticalCommand(o.own,{...o.track,time,uncertainty},time,{state},()=>({direction:o.own.gunDirection,time:flight,distance:8000*flight,reachable:true}));assert.equal(command(0).shot.size,'medium');assert.equal(command(.4).shot.size,'medium');assert.equal(command(.8).shot.size,'medium');const precise=command(1.2);assert.equal(precise.shot.size,'large');assert.equal(precise.tactic,'precision-fire');assert.equal(command(1.6,100).shot.size,'medium');assert.equal(command(2,1,20).shot.size,'medium');});
+test('close precision fire narrows the spread without changing the hull-specific grade',async()=>{
+ const {tacticalCommand}=await import('../src/ai-tactics.js'),o=setup(),state={};
+ const command=(time,uncertainty=1)=>tacticalCommand(o.own,{...o.track,time,uncertainty},time,{state},
+  ()=>({direction:o.own.gunDirection,time:3,distance:24000,reachable:true}));
+ const initial=command(0);
+ command(.4);command(.8);
+ const precise=command(1.2);
+ assert.equal(precise.shot.size,'medium');
+ assert.equal(precise.tactic,'precision-fire');
+ assert.ok(precise.shot.dispersion<initial.shot.dispersion);
+ assert.equal(command(1.6,100).tactic,'engage');
+});
+
+test('Medium and Hard use the minimum penetrating grade for each observed hull',async()=>{
+ const {FLEET}=await import('../src/fleet.js');
+ for(const difficulty of ['medium','hard'])for(const {id} of FLEET){
+  const game=createGame('dogfight',{models:{player:id,enemy:id==='Lonestar'?'white-cat':'Lonestar'}});
+  const o=aiObservation(game.ships[1],game.tracks.enemy,0);
+  const c=aiCommand(o.own,o.track,0,{difficulty});
+  assert.equal(c.shot.size,id==='Lonestar'?'large':'medium',difficulty+' vs '+id);
+ }
+});
