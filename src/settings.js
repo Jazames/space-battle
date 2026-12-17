@@ -1,8 +1,8 @@
 import {difficultyFor,levels} from './ai-behavior.js';
 
 const difficultyHelp={
- novice:'Returns one or two shots per incoming volley. Dodges every third detected shot.',
- easy:'Fires three shots about every 10 seconds. Alternates 2 km dodges and returns to the intercept course.',
+ novice:'Dodges every third shot. Returns one or two Fine shots per volley, then one Coarse shot against a disabled or blind ship.',
+ easy:'Alternates 2 km dodges. Fires three Fine shots every 10 seconds, then one Coarse shot against a disabled or blind ship.',
  medium:'Fires at the regular pace and dodges about 4 km in random directions. Lonestar launches conventional missiles when ready.',
  hard:'Keeps up fire, varies its dodges and tries to hold 50 km. Lonestar launches one to four missiles every three minutes.'
 };

@@ -163,6 +163,8 @@ Select a pilot in Options. The choice persists between sessions. Medium replaces
 | Medium | Aim for a 4 km offset in a random direction | Regular firing cadence and cooling breaks |
 | Hard | Change dodge directions unpredictably and try to hold 50 km | Fire at the highest sustainable pace with a valid solution |
 
+Novice and Easy use Fine fragments until a fresh, ranged observation shows the opponent has lost weapons, propulsion, attitude control, usable power or sensor coverage toward the AI. They then attempt a single focused Coarse shot across the entire battery. Novice still waits for incoming fire. They hold fire until they observe recovery. The shot uses normal damage and collision rules, so it can miss or fail to destroy the ship.
+
 Detected shots within 1.25 seconds of one another form a volley. Fragments from one shot count once. Short flight times, thrust limits and crew strain can prevent a full dodge. Heian Maru and Ice-Tow retain their straight outbound flight on every level.
 
 Only Lonestar Security launches missiles automatically in Dogfight. Medium uses the normal cooldown. Hard schedules a salvo of one to four conventional missiles at the start and every three minutes thereafter. Each launch still requires a firm track, available ammunition and a ready launcher. Manual controls are unchanged.

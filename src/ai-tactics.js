@@ -2,7 +2,7 @@ import {penetratingSize} from './fleet.js';
 import {navigate} from './ai-navigation.js';
 import {RAILGUN_SPEED} from './ballistics.js';
 import {add,sub,scale,dot,len} from './flight.js';
-import {difficultyFor,observeVolley,firingPlan,missilePlan} from './ai-behavior.js';
+import {difficultyFor,observeVolley,firingPlan,lowerLevelShot,missilePlan} from './ai-behavior.js';
 const reaction=.35;
 const clone=x=>structuredClone(x);
 // Observations are extrapolated to the sample time by sensors. Advance only the
@@ -39,12 +39,16 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  const heat=own.railgunHeat||0;
  if(state){if(heat>=72)state.cooling=true;if(heat<=30)state.cooling=false;}
  const cooling=level==='hard'?heat>75:state.cooling;
- const permission=firingPlan(state,level,own,time,event,random);
+ const scheduled=firingPlan(state,level,own,time,event,random);
+ const lower=(level==='novice'||level==='easy')&&options.scenario!=='tutorial-encounter';
+ const {permission,size}=lower?lowerLevelShot(state,level,own,target,time,scheduled)
+  :{permission:scheduled,size:missile?'fine':penetratingSize(target.model)};
+ const finishing=lower&&size==='large';
  const ready=permission&&!own.railgunOverheated&&!cooling&&heat<=75&&(own.cooldown||0)<=0&&(own.weapons??100)>0&&(own.damage?.powerAvailable??100)>10&&!rest;
  const flightTime=intercept.time||0;
  const precise=!missile&&target.firm&&uncertainty<=8&&Math.max(0,tick-(target.time??tick))<=.2&&flightTime>0&&flightTime<=5;
  if(state){const acceleration=target.acceleration||[0,0,0],changed=state.precisionAcceleration&&len(sub(acceleration,state.precisionAcceleration))>.2;if(!precise||changed)state.precisionSince=null;else state.precisionSince??=time;state.precisionAcceleration=[...acceleration];}
- const focused=precise&&state?.precisionSince!=null&&time-state.precisionSince>=1;
+ const focused=finishing||(!lower&&precise&&state.precisionSince!=null&&time-state.precisionSince>=1);
  const delay=Math.max(0,Math.min(10,flightTime-(missile?.15:.4)));
  const spreadDistance=Math.max(1,RAILGUN_SPEED*Math.max(1/60,flightTime-delay));
  // Radius at the intercept, not an angle tied to the initial target range.
@@ -57,7 +61,7 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  const alignment=Math.min(.002,Math.atan(Math.max(1,actualRadius*.35)/Math.max(100,intercept.distance||RAILGUN_SPEED*flightTime)));
  const launch=missilePlan(state,level,options.scenario,own,time,random)&&view.track.firm===true
   &&!view.track.destroyed&&!rest;
- return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot:{dispersion,delay,size:missile?'fine':penetratingSize(target.model)},tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
+ return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot:{dispersion,delay,size},tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
 }
 
 

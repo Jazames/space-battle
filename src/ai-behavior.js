@@ -46,6 +46,20 @@ export function firingPlan(state,level,own,time,event,random){
  return true;
 }
 
+// A single allowance covers all mounts. Keep it across lost tracks and
+// rearm only after a fresh observation confirms the opponent recovered.
+export function lowerLevelShot(state,level,own,target,time,scheduled){
+ const fresh=target.firm&&!target.destroyed&&target.rangeKnown!==false&&time-target.time<=1;
+ const fired=own.shotsFired??0;
+ if(fresh){
+  if(target.disabled||target.blind)state.finishAt??=fired+1;
+  else if(target.disabled===false&&target.blind===false)delete state.finishAt;
+ }
+ if(state.finishAt===undefined)return {permission:scheduled,size:'fine'};
+ const canReply=level==='easy'||state.received>0;
+ return {permission:fresh&&canReply&&fired<state.finishAt,size:'large'};
+}
+
 export function missilePlan(state,level,scenario,own,time,random){
  if(scenario!=='dogfight'||own.model!=='Lonestar')return false;
  const stock=own.ammo?.conventional??0;

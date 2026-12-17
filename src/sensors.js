@@ -3,10 +3,19 @@ import {add,sub,scale,len} from './flight.js';
 import {sensorCoverage,sensorSummary,sensorOperatingQuality} from './sensor-suite.js';
 const C=299792458;
 const copy=x=>JSON.parse(JSON.stringify(x));
+// Store only the two observable combat conditions in the delayed history.
+// A damaged sensor cluster matters when it leaves the opponent in a blind sector.
+function combatCondition(ship,contact){
+ const disabled=ship.weapons<=0||ship.engines<=0||ship.damage?.systems?.attitude<=0
+  ||ship.damage?.powerAvailable<=10||ship.damage?.fusion?.state==='offline'&&!(ship.damage.chemical?.health>0&&ship.damage.chemical?.fuel>0);
+ const blind=ship.sensorBlackout>0||ship.sensors<=0||
+  (!!contact?.position&&sensorCoverage(ship,contact.position,contact).capacity===0);
+ return {disabled,blind};
+}
 export function recordHistory(g){
  if(g.history?.length&&g.time-g.history.at(-1).time<.05)return;
  g.history??=[];
- g.history.push({time:g.time,ships:g.ships.map(s=>({id:s.id,position:[...s.position],velocity:[...s.velocity],acceleration:[...(s.acceleration||[0,0,0])],properAcceleration:[...(s.properAcceleration||[0,0,0])],forward:[...s.forward],up:[...s.up],centerOfMass:s.centerOfMass?[...s.centerOfMass]:[0,0,0],hull:s.hull,thrust:s.engineThrust??s.thrust,driveMode:s.driveMode,lastShot:s.lastShot&&{...s.lastShot},guns:(s.guns??[s]).map(({gunAzimuth,gunElevation})=>({gunAzimuth,gunElevation})),railgunEmittingUntil:s.railgunEmittingUntil,heat:s.damage?.heat||0,emittingUntil:s.emittingUntil}))});
+ g.history.push({time:g.time,ships:g.ships.map(s=>({id:s.id,...combatCondition(s,g.tracks?.[s.id]),position:[...s.position],velocity:[...s.velocity],acceleration:[...(s.acceleration||[0,0,0])],properAcceleration:[...(s.properAcceleration||[0,0,0])],forward:[...s.forward],up:[...s.up],centerOfMass:s.centerOfMass?[...s.centerOfMass]:[0,0,0],hull:s.hull,thrust:s.engineThrust??s.thrust,driveMode:s.driveMode,lastShot:s.lastShot&&{...s.lastShot},guns:(s.guns??[s]).map(({gunAzimuth,gunElevation})=>({gunAzimuth,gunElevation})),railgunEmittingUntil:s.railgunEmittingUntil,heat:s.damage?.heat||0,emittingUntil:s.emittingUntil}))});
  while(g.history.length>3601)g.history.shift();
 }
 function observation(g,id,time){
@@ -57,7 +66,7 @@ export function updateSensors(g,dt){
     const previousRange=len(sub(tr.position,own.position));tr.position=add(own.position,scale(tr.bearing,previousRange));
     tr.firm=true;tr.rangeEstimated=true;tr.estimateAge=Math.max(0,g.time-tr.time);tr.uncertainty=Math.max(tr.uncertainty||1,previousRange*.1)+dt*100;continue;
    }
-   tr.observed=seen;tr.time=seenTime;tr.firm=true;tr.rangeEstimated=false;
+   tr.observed=seen;tr.disabled=seen.disabled;tr.blind=seen.blind;tr.time=seenTime;tr.firm=true;tr.rangeEstimated=false;
    tr.position=add(seen.position,add(scale(seen.velocity,delay),scale(seen.acceleration,.5*delay*delay)));
    tr.velocity=add(seen.velocity,scale(seen.acceleration,delay));tr.acceleration=[...seen.acceleration];tr.forward=[...seen.forward];tr.up=[...seen.up];tr.centerOfMass=[...(seen.centerOfMass||[0,0,0])];tr.hull=seen.hull;tr.thrust=seen.thrust;if(seen.hull<=0){tr.destroyed=true;tr.destroyedObservedAt=g.time;tr.thrust=0;}
    tr.uncertainty=Math.max(1,distance*coverage.angularError)+(15*delay*delay)/Math.max(.01,coverage.quality);tr.estimateAge=delay;
