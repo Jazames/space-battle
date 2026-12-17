@@ -1,0 +1,131 @@
+import {add,sub,scale,len,dot,cross,unit} from './flight.js';
+import {attachOrbitControls} from './camera-controls.js';
+
+const tau=2*Math.PI;
+const home={alpha:-Math.PI/2,beta:.85};
+export function mapProjection({alpha,beta}){
+ const front=[-Math.cos(alpha)*Math.sin(beta),-Math.cos(beta),-Math.sin(alpha)*Math.sin(beta)];
+ const right=unit(cross(front,[0,1,0])),up=cross(right,front);
+ return p=>[dot(p,right),-dot(p,up)];
+}
+
+// Osculating two-body conic in the local primary's reference frame.
+// Sample in true anomaly to close bound orbits exactly, even at atlas scales.
+export function orbitPath({position:r,velocity:v},mu,reach){
+ const h=cross(r,v),p=dot(h,h)/mu;
+ if(!(p>1e-5))return [r,add(r,scale(unit(v),reach))];
+ const x=unit(r),y=cross(unit(h),x);
+ const e=sub(scale(cross(v,h),1/mu),x),a=dot(e,x),b=dot(e,y);
+ const points=[r];
+ for(let i=1;i<=512;i++){
+  const angle=tau*i/512,c=Math.cos(angle),s=Math.sin(angle),den=1+a*c+b*s;
+  if(den<1e-10){
+   const last=points.at(-1);
+   points.push(add(last,scale(unit(last),reach)));
+   break;
+  }
+  points.push(scale(add(scale(x,c),scale(y,s)),p/den));
+ }
+ return points;
+}
+export function surface(canvas){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(2,devicePixelRatio||1);
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
+  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+ }
+ const ctx=canvas.getContext('2d');
+ ctx.setTransform(d,0,0,d,0,0);
+ ctx.clearRect(0,0,w,h);
+ ctx.font='11px ui-monospace, monospace';
+ return {ctx,w,h};
+}
+export function createMap(canvas,hud,focus){
+ const camera={...home},controls=attachOrbitControls(canvas,camera);
+ let radius=250000,hits=[],next=0;
+ const reset=()=>{controls.reset();Object.assign(camera,home);next=0;};
+ document.getElementById('resetMap').onclick=reset;
+ canvas.oncontextmenu=e=>e.preventDefault();
+ canvas.onauxclick=e=>{if(e.button===1)reset();};
+ canvas.onwheel=e=>{
+  e.preventDefault();
+  radius=Math.min(1e13,Math.max(500,radius*Math.exp(e.deltaY*.0016)));next=0;
+ };
+ function pick(e){
+  const dist=p=>Math.hypot(e.offsetX-p.x,e.offsetY-p.y);
+  return hits.filter(p=>dist(p)<15).sort((a,b)=>dist(a)-dist(b))[0];
+ }
+ canvas.onclick=e=>{hud.select(pick(e)?.id);next=0;};
+ canvas.ondblclick=e=>{const hit=pick(e);if(hit)focus(hit.id);};
+ return {reset,draw(s,now){
+  if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
+  next=now+50;hits=[];
+  const {ctx:g,w,h}=surface(canvas),cx=w/2,cy=h/2,k=Math.min(cx,cy)/radius;
+  const {own,environment:env}=s,project=mapProjection(camera);
+  const screen=v=>{const [x,y]=project(v);return [cx+x*k,cy+y*k];};
+  const relative=p=>screen(sub(p,own.position));
+  const circle=(x,y,r)=>{g.beginPath();g.arc(x,y,r,0,tau);};
+  const km=d=>d>=1e9?(d/1e9).toFixed(2)+' Gm':(d/1000).toLocaleString('en',{maximumFractionDigits:2})+' km';
+  document.getElementById('mapScale').textContent=km(radius);
+  for(const body of env.celestialBodies){
+   const [x,y]=relative(body.position),r=Math.max(3,body.radius*k);
+   if(x+r<0||x-r>w||y+r<0||y-r>h)continue;
+   const shade=g.createRadialGradient(x-r*.4,y-r*.4,0,x,y,r);
+   shade.addColorStop(0,'#426581');shade.addColorStop(1,'#101f30');
+   circle(x,y,r);g.fillStyle=shade;g.fill();g.strokeStyle='#577d97';g.stroke();
+   g.fillStyle='#9dc9da';g.fillText(body.id,x+6,y+15);
+  }
+  const axis=unit(own.position),normal=unit(cross(axis,own.velocity)),along=cross(normal,axis);
+  g.strokeStyle='#254051';
+  for(let j=1;j<=4;j++){
+   g.beginPath();
+   for(let i=0;i<=96;i++){
+    const t=tau*i/96;
+    g.lineTo(...screen(scale(add(scale(axis,Math.cos(t)),scale(along,Math.sin(t))),radius*j/4)));
+   }
+   g.stroke();
+  }
+  function path(ship,color,self){
+   const points=orbitPath(ship,own.orbitMu||env.mu,radius*4);
+   let [x,y]=relative(points[0]),travel=0;
+   g.fillStyle=color;
+   for(const p of points.slice(1)){
+    const [u,v]=relative(p),dx=u-x,dy=v-y,d=Math.hypot(dx,dy);
+    if(!d)continue;
+    // Clip before placing dots, including when the camera sees a tiny arc.
+    let lo=0,hi=1;
+    for(const [start,delta,size] of [[x,dx,w],[y,dy,h]]){
+     if(!delta){if(start<0||start>size)hi=-1;continue;}
+     const a=-start/delta,b=(size-start)/delta;
+     lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+    }
+    for(let t=Math.ceil((travel+d*lo)/6)*6-travel,n=0;t<=d*hi&&n<=Math.hypot(w,h)/6+1;t+=6,n++){
+     g.globalAlpha=self ? .95 : (ship.firm ? .95 : .45)*Math.max(0,1-(travel+t)/(Math.min(w,h)*.65));
+     circle(x+dx*t/d,y+dy*t/d,1.25);g.fill();
+    }
+    travel+=d;x=u;y=v;
+    if((self&&hi<1)||(!self&&travel>Math.min(w,h)))break;
+   }
+   g.globalAlpha=1;
+  }
+  path(own,'white',true);
+  for(const c of s.contacts||[s.contact]){
+   if(c.destroyed)continue;
+   const color=c.friendly?'#56dfff':c.firm?'#ff626f':'#ffbe66';
+   path(c,color,false);
+   const delta=sub(c.position,own.position),[x,y]=screen(delta);
+   g.strokeStyle=color;g.fillStyle=color;
+   g.setLineDash([2,4]);g.beginPath();g.moveTo(x,y);
+   g.lineTo(...screen(sub(delta,scale(normal,dot(normal,delta)))));g.stroke();
+   if(!c.firm){circle(x,y,Math.max(9,c.uncertainty*k));g.stroke();}
+   g.setLineDash([]);circle(x,y,4);g.fill();
+   if(hud.selected===c.id){g.strokeStyle='#9fffe8';g.strokeRect(x-9,y-9,18,18);}
+   g.fillText((c.firm?'':'~ ')+km(len(delta)),x+12,y-6);
+   hits.push({x,y,id:c.id});
+  }
+  g.fillStyle='white';circle(cx,cy,4);g.fill();
+  const [dx,dy]=project(own.forward);
+  g.save();g.translate(cx,cy);g.rotate(Math.atan2(dy,dx));g.strokeStyle='white';
+  g.beginPath();g.moveTo(8,-4);g.lineTo(13,0);g.lineTo(8,4);g.stroke();g.restore();
+  g.fillStyle='#85b3ca';g.fillText('↔ '+km(radius/4)+' / ring',12,h-12);
+ }};
+}

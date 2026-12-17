@@ -24,7 +24,7 @@ export function createInterceptCache(solve=predictedIntercept){
    if(snapshot!==s){snapshot=s;entries.clear();}
    // Compare solver inputs as well as identity: debug tools and callers may edit
    // a snapshot in place. Pointer/lock changes do not invalidate physics.
-   const o=s.own,signature=JSON.stringify([o.centerOfMass,o.position,o.velocity,o.forward,o.up,o.gunAzimuth,o.gunDirection,o.gravity,o.acceleration,o.properAcceleration,o.orbitMu,o.gravityContext,contact.position,contact.velocity,contact.acceleration]);
+   const o=s.own,signature=JSON.stringify([o.centerOfMass,o.position,o.velocity,o.forward,o.up,o.model,o.activeGun,o.gunAzimuth,o.gunDirection,o.gravity,o.acceleration,o.properAcceleration,o.orbitMu,o.gravityContext,contact.position,contact.velocity,contact.acceleration]);
    const previous=entries.get(contact);
    if(previous?.signature===signature)return previous.result;
    const result=solve(o,contact);entries.set(contact,{signature,result});return result;
@@ -40,7 +40,7 @@ export function placeHUDLabel(anchor,width,height,bounds,obstacles=[]){
 export function createGunneryHUD(canvas,renderer){
  const intercepts=createInterceptCache();
  const samples=Array.from({length:36},()=>({a:Math.random()*Math.PI*2,r:Math.sqrt(Math.random())}));
- const ctx=canvas.getContext('2d');let pointer={x:innerWidth/2,y:innerHeight/2},active=null,lockedId=null,leaders=[];
+ const ctx=canvas.getContext('2d');let pointer={x:0,y:0},previousWidth=0,previousHeight=0,active=null,lockedId=null,leaders=[];
  function setPointer(x,y){pointer={x,y};}
  function targetFor(s){const contacts=(s.contacts||[s.contact]).filter(c=>!c.destroyed);let best=null,bestDistance=Infinity;for(const c of contacts){const p=renderer.project(c.position,s.own.position);if(p.visible){const d=Math.hypot(p.x-pointer.x,p.y-pointer.y);if(d<bestDistance){best=c;bestDistance=d;}}}return best||contacts[0];}
  function reset(){lockedId=null;leaders=[];intercepts.reset();}
@@ -48,13 +48,17 @@ export function createGunneryHUD(canvas,renderer){
  function aim(s){active=(s.contacts||[s.contact]).find(c=>c.id===lockedId&&!c.destroyed)||targetFor(s);const lead=active?intercepts.solve(s,active):null,range=lead?.reachable?lead.distance:active?len(sub(active.position,s.own.position)):10000;const locked=active?.id===lockedId&&lead?.reachable;return {direction:locked?lead.direction:renderer.aimDirection(pointer.x,pointer.y,range),target:active,range,locked};}
  function draw(s,shot){
   const box=canvas.getBoundingClientRect(),ratio=devicePixelRatio||1;if(canvas.width!==Math.round(box.width*ratio)||canvas.height!==Math.round(box.height*ratio)){canvas.width=Math.round(box.width*ratio);canvas.height=Math.round(box.height*ratio);}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,box.width,box.height);
+  if(previousWidth!==box.width||previousHeight!==box.height){
+   pointer={x:box.width*(previousWidth?pointer.x/previousWidth:.5),y:box.height*(previousHeight?pointer.y/previousHeight:.5)};
+   previousWidth=box.width;previousHeight=box.height;
+  }
   const solution=aim(s),own=s.own,axes=renderer.cameraAxes();
   ctx.font='12px system-ui';leaders=[];
   for(const contact of s.contacts||[s.contact]){
    if(contact.destroyed){const p=renderer.project(contact.position,own.position);if(p.visible){ctx.fillStyle='#ffb688';ctx.fillText('DESTROYED',p.x+14,p.y-10);}continue;}
    const projected=renderer.project(contact.position,own.position),lead=intercepts.solve(s,contact),a=sub(contact.acceleration||[0,0,0],own.gravity||[0,0,0]);
    if(projected.visible&&!contact.firm){const edge=renderer.project(add(contact.position,scale(axes.right,contact.uncertainty)),own.position);const radius=Math.max(8,Math.min(600,Math.hypot(edge.x-projected.x,edge.y-projected.y)));ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#e4ce7b77';ctx.beginPath();ctx.arc(projected.x,projected.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore();}
-   if(projected.visible){ctx.strokeStyle=contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}
+   if(projected.visible){leaders.push({id:contact.id,x:projected.x,y:projected.y});ctx.strokeStyle=lockedId===contact.id?'#9fffe8':contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}
    if(!lead.reachable){if(projected.visible)ctx.fillText('NO INTERCEPT AT CURRENT ACCELERATION',projected.x+14,projected.y+18);continue;}
    // Spread the dots over the entire solved flight time, with more samples for
    // long forecasts. The endpoint is exactly the same point used by aim lock.
@@ -105,5 +109,5 @@ export function createGunneryHUD(canvas,renderer){
   drawFlightMarkers(ctx,s,renderer,box);
   return solution;
  }
- return {setPointer,aim,draw,click,reset};
+ return {select(id){lockedId=id??null;},get selected(){return lockedId;},setPointer,aim,draw,click,reset};
 }

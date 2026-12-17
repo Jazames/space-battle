@@ -64,7 +64,7 @@ export function createRenderer(canvas){
  const bullets=new Map();let last=null,viewShip=null;
  function resetView(){flightCamera.reset();sparks.update([],0,[0,0,0]);fragments.update([],[0,0,0]);viewShip=null;last=null;camera.alpha=-Math.PI/2;camera.beta=1.30;camera.radius=600;camera.upVector=new B.Vector3(0,1,0);camera.setTarget(new B.Vector3(0,0,110));for(const key of ['inertialAlphaOffset','inertialBetaOffset','inertialRadiusOffset','inertialPanningX','inertialPanningY'])camera[key]=0;for(const mesh of bullets.values())mesh.dispose();bullets.clear();}
  function render(s){if(!s)return;if(!own)setFleet();if(viewShip!==s.own.id){viewShip=s.own.id;flightCamera.reset();}flightCamera.update(s.own);last=s;rcsPlumes?.update(s.own.rcs,s.time);const origin=s.own.position;const relative=p=>new B.Vector3(p[0]-origin[0],p[1]-origin[1],p[2]-origin[2]);own.root.position.set(...modelOffsetWorld(s.own).map(v=>-v));const f=s.own.forward||[1,0,0];const up=new B.Vector3(...(s.own.up||[0,1,0]));own.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...f),up,B.Vector3.Cross(new B.Vector3(...f),up));for(const plume of own.plumes){plume.setEnabled((s.own.engineThrust??s.own.thrust)>.1);plume.setKind(s.own.driveMode==='chemical'&&s.own.damage?.fusion.state!=='ejecting'?'chemical':'fusion');plume.scaling.x=(s.own.driveMode==='chemical'?.12:1)*(s.own.damage?.fusion.state==='ejecting'?2:1)*(.45+(s.own.thrust||0)/(12*9.80665));}own.root.setEnabled(s.own.hull>0);
- enemy.root.position.copyFrom(relative(s.contact.position).subtract(new B.Vector3(...modelOffsetWorld({...s.contact,forward:s.contact.forward||s.own.forward,up:s.contact.up||[0,1,0]}))));enemy.root.setEnabled(s.contact.firm&&s.contact.hull!==0);const ef=s.contact.forward||f.map(x=>-x);const eu=new B.Vector3(...(s.contact.up||[0,1,0]));enemy.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...ef),eu,B.Vector3.Cross(new B.Vector3(...ef),eu));marker.position.copyFrom(enemy.root.position);marker.setEnabled(true);marker.scaling.setAll(Math.max(1,camera.radius/300));mm.emissiveColor=s.contact.firm?new B.Color3(1,.35,.15):new B.Color3(.7,.6,.2);
+ enemy.root.position.copyFrom(relative(s.contact.position).subtract(new B.Vector3(...modelOffsetWorld({...s.contact,forward:s.contact.forward||s.own.forward,up:s.contact.up||[0,1,0]}))));enemy.root.setEnabled(!s.contact.destroyed&&s.contact.firm&&s.contact.hull!==0);const ef=s.contact.forward||f.map(x=>-x);const eu=new B.Vector3(...(s.contact.up||[0,1,0]));enemy.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...ef),eu,B.Vector3.Cross(new B.Vector3(...ef),eu));marker.position.copyFrom(enemy.root.position);marker.setEnabled(!last.contact.destroyed);marker.scaling.setAll(Math.max(1,camera.radius/300));mm.emissiveColor=s.contact.firm?new B.Color3(1,.35,.15):new B.Color3(.7,.6,.2);
  const env=s.environment;stars.update(env,s.own.position);
  if(env){
   const key=env.date+'|'+env.body+'|'+env.altitudeKm+'|'+env.phaseDeg+'|'+env.inclinationDeg;
@@ -84,6 +84,20 @@ export function createRenderer(canvas){
  fragments.update(s.projectiles,origin);sparks.update(s.effects,s.time,origin);
  const visible=new Set();
  function visual(id,name,diameter,segments,material){visible.add(id);let m=bullets.get(id);if(!m){m=B.MeshBuilder.CreateSphere(name,{diameter:1,segments},scene);m.material=material;m.renderingGroupId=2;m.isPickable=false;bullets.set(id,m);}m.scaling.setAll(diameter);return m;}
+ own.updateGun(s.own.gunAzimuth,s.own.gunElevation,s.own.guns);
+ enemy.updateGun(0,0,s.contact.guns);
+ // A round can travel beyond the ship in one frame. Anchor its brief
+ // launch flash to the actual animated barrel, including on observed ships.
+ for(const [model,state] of [[own,s.own],[enemy,s.contact]]){
+  const shot=state.lastShot;
+  if(!shot||!model.root.isEnabled())continue;
+  const age=(s.time-shot.time)/.08;
+  if(age<0||age>=1)continue;
+  const tip=model.muzzle(shot.mount);
+  if(!tip)continue;
+  const flash=visual('muzzle'+shot.shotId,'Launch flash',7-4*age,8,explosionCore);
+  flash.position.copyFrom(tip);flash.visibility=1-age;
+ }
  for(const p of s.projectiles){if(p.kind==='fragment')continue;if(p.kind==='missile'||p.kind==='missile-debris'){const id='p'+p.id;visible.add(id);let m=bullets.get(id);if(!m){m=createMissileModel(scene,'Missile '+p.id);bullets.set(id,m);}m.position.copyFrom(relative(p.position));m.updateMissile(p);}else{const m=visual('p'+p.id,p.kind,p.kind==='fragment'?5:12,6,mm);m.position.copyFrom(relative(p.position));}}
  for(const e of s.effects||[]){if(e.type==='impact')continue;
   if(e.type==='point-defense'){
@@ -105,15 +119,44 @@ export function createRenderer(canvas){
    continue;
   }if(e.type==='core-ejection'){const id='e'+e.id;visible.add(id);let plume=bullets.get(id);if(!plume){plume=createEnginePlume(scene,'Ejected core '+e.id);bullets.set(id,plume);}plume.position.copyFrom(relative(e.position));plume.rotationQuaternion=B.Quaternion.FromUnitVectorsToRef(new B.Vector3(1,0,0),new B.Vector3(...e.forward),new B.Quaternion());plume.scaling.setAll(Math.max(.1,1-(s.time-e.time)/e.duration));continue;}if(e.type==='nuclear'){const age=Math.max(0,(s.time-e.time)/e.duration),diameter=Math.max(10,e.radius*2*Math.sqrt(age));const cloud=visual('e'+e.id,'white-hot nuclear explosion',diameter,24,explosion);cloud.position.copyFrom(relative(e.position));cloud.visibility=Math.pow(Math.max(0,1-age),.7);const core=visual('ec'+e.id,'white-hot explosion core',diameter*.55,20,explosionCore);core.position.copyFrom(cloud.position);core.visibility=Math.pow(Math.max(0,1-age),2);continue;}const age=(s.time-e.time)/e.duration,m=visual('e'+e.id,e.type+' flash',Math.max(10,e.radius*2*age),12,am);m.position.copyFrom(relative(e.position));m.visibility=Math.max(0,(1-age)*.65);}
  for(const [id,m] of bullets)if(!visible.has(id)){m.dispose();bullets.delete(id);}
- own.updateGun(s.own.gunAzimuth,s.own.gunElevation);
+
 
 
  }
- engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());
+ const pilot=new B.FreeCamera('forward camera',B.Vector3.Zero(),scene);
+ pilot.minZ=.5;pilot.maxZ=camera.maxZ;
+ const resize=new ResizeObserver(()=>{if(canvas.clientWidth)engine.resize();});
+ resize.observe(canvas);
+ function drawViews(feed,zoom){
+  if(feed){
+   if(!canvas.clientWidth&&(canvas.width!==feed.width||canvas.height!==feed.height))engine.setSize(feed.width,feed.height);
+   const side=Math.min(canvas.width,canvas.height,feed.width);
+   pilot.viewport=new B.Viewport(0,0,side/canvas.width,side/canvas.height);
+   pilot.fov=2*Math.atan(1/zoom);
+   const forward=new B.Vector3(...last.own.forward),up=new B.Vector3(...last.own.up);
+   pilot.position.copyFrom(forward.scale(80));
+   pilot.rotationQuaternion=B.Quaternion.FromRotationMatrix(B.Matrix.LookAtRH(B.Vector3.Zero(),forward,up).invert());
+   const enabled=own.root.isEnabled();
+   own.root.setEnabled(false);marker.setEnabled(false);
+   scene.activeCamera=pilot;
+   try{
+    scene.render();
+    feed.getContext('2d').drawImage(canvas,0,canvas.height-side,side,side,0,0,feed.clientWidth,feed.clientHeight);
+   }finally{
+    scene.activeCamera=camera;own.root.setEnabled(enabled);marker.setEnabled(!last.contact.destroyed);
+   }
+  }
+  if(canvas.clientWidth)scene.render();
+ }
+ function focus(position){
+  if(!last)return;
+  const delta=new B.Vector3(...position).subtract(new B.Vector3(...last.own.position));
+  camera.setPosition(camera.target.subtract(delta.normalize().scale(camera.radius)));
+ }
  function cameraAxes(){const forward=camera.getForwardRay().direction.normalize(),right=B.Vector3.Cross(forward,camera.upVector).normalize(),up=B.Vector3.Cross(right,forward).normalize();return {forward:forward.asArray(),right:right.asArray(),up:up.asArray()};}
- function aimDirection(x,y,range){const box=canvas.getBoundingClientRect(),ray=scene.createPickingRay((x-box.left)*engine.getRenderWidth()/box.width,(y-box.top)*engine.getRenderHeight()/box.height,B.Matrix.Identity(),camera);const muzzle=last?new B.Vector3(...muzzlePosition(last.own).map((v,i)=>v-last.own.position[i])):B.Vector3.Zero();return ray.origin.add(ray.direction.scale(range)).subtract(muzzle).normalize().asArray();}
- function project(position,origin){const p=new B.Vector3(...position.map((v,i)=>v-origin[i])),v=B.Vector3.Project(p,B.Matrix.Identity(),scene.getTransformMatrix(),camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight())),box=canvas.getBoundingClientRect();return {x:v.x*box.width/engine.getRenderWidth(),y:v.y*box.height/engine.getRenderHeight(),visible:B.Vector3.Dot(p.subtract(camera.position),camera.getForwardRay().direction)>0&&v.z>=0&&v.z<=1};}
- return {render,setFleet,get opponentModel(){return enemy?.model||FLEET[0];},resetView,scene,engine,camera,project,cameraAxes,aimDirection,dispose:()=>{stars.dispose();engine.dispose();}};
+ function aimDirection(x,y,range){const box=canvas.getBoundingClientRect();if(!box.width)return last?.own.gunDirection||[1,0,0];const ray=scene.createPickingRay(x*engine.getRenderWidth()/box.width,y*engine.getRenderHeight()/box.height,B.Matrix.Identity(),camera);const muzzle=last?new B.Vector3(...muzzlePosition(last.own).map((v,i)=>v-last.own.position[i])):B.Vector3.Zero();return ray.origin.add(ray.direction.scale(range)).subtract(muzzle).normalize().asArray();}
+ function project(position,origin){const p=new B.Vector3(...position.map((v,i)=>v-origin[i])),v=B.Vector3.Project(p,B.Matrix.Identity(),camera.getTransformationMatrix(),camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight())),box=canvas.getBoundingClientRect();return {x:v.x*box.width/engine.getRenderWidth(),y:v.y*box.height/engine.getRenderHeight(),visible:B.Vector3.Dot(p.subtract(camera.position),camera.getForwardRay().direction)>0&&v.z>=0&&v.z<=1};}
+ return {render,drawViews,focus,setFleet,get opponentModel(){return enemy?.model||FLEET[0];},resetView,scene,engine,camera,project,cameraAxes,aimDirection,dispose:()=>{resize.disconnect();stars.dispose();engine.dispose();}};
 }
 
 

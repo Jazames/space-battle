@@ -19,12 +19,12 @@ Publish `dist/` to GitHub Pages or another static host. Relative asset paths sup
 
 ## Controls
 
-- Mouse: request railgun aim. The actual barrel slews at limited track/elevation speeds; the authored 200-degree track has end stops. White cursor is requested aim; green circle is the current barrel direction and dispersion footprint. Space fires.
+- Mouse: request railgun aim. The actual barrel slews at limited track/elevation speeds; the authored 200-degree track has end stops. White cursor is requested aim; green circle is the current barrel direction and dispersion footprint. Hold Space to fire. Fast-Burn Liner and Heian Maru have two mounts each, and Lonestar has three. All mounts track the same point and take turns firing. The dock shows the next mount and its heat. Each has independent cooling and skips its turn while out of alignment or unavailable.
 - Mouse wheel: fragmentation dispersion. The contact nearest the cursor supplies the range. Breakup delay and fragment size are set in the weapon panel. V cycles fine, moderate, and coarse fragmentation. F is unbound.
-- A/D: yaw left/right. W/S: pitch up/down. Q/E: roll. C switches ship-relative and camera-relative attitude axes.
+- A/D: yaw left/right. W/S: pitch up/down. Q/E: roll. Steering always follows the forward pilot view.
 - Left Shift raises fusion throttle; Z lowers it; X cuts it immediately, including during blackout. Throttle persists after releasing the key; coasting preserves velocity.
-- Right-drag: orbit camera. Select a missile and press Launch missile.
-- Crew strain appears at bottom right. High strain flashes, then pilot vision blurs and darkens. Each crew member has independent exposure and recovery state; this is a gameplay model.
+- Right-drag the map or combat view to orbit. Select a missile and press Launch missile.
+- Click the crew strain readout at bottom right for detailed vitals. High strain flashes, then pilot vision blurs and darkens. Each crew member has independent exposure and recovery state; this is a gameplay model.
 
 The fusion plume has a thin white-hot core, orange envelope and animated turbulent tail. The exhaust helper also supports a shorter blue chemical flame; fusion is the only active propulsion mode in this demo. The GLB is scaled to 160 m long for gameplay. Cargo mechanisms stay closed, while the gun carriage and barrel articulate.
 
@@ -68,9 +68,11 @@ Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/
 
 Choose your hull and opponent under Single player scenarios. Multiplayer pilots choose their own hull before creating an offer or answer. The browser remembers your selection for subsequent flights, including the tutorial. Only a catalog ID crosses the network.
 
-White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging and [Lonestar Security](assets/foundry-animated/Lonestar/README.md) share flight controls, hitboxes and firing origin. Lonestar alone has automatic point defense within 1 km against hostile missiles at any speed and other slow projectiles up to 2 km/s relative speed. Railgun rounds and fragments bypass it. Permanent ablative armor treats moderate hits as fine, including exterior damage. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
+White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging and [Lonestar Security](assets/foundry-animated/Lonestar/README.md) share flight controls and core hull hitboxes. Every shot and launch flash uses the firing barrel’s own tip. Lonestar alone has automatic point defense within 1 km against hostile missiles at any speed and other slow projectiles up to 2 km/s relative speed. Railgun rounds and fragments bypass it. Permanent ablative armor treats moderate hits as fine, including exterior damage. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
 
 ## Latest gameplay update
+
+AI-controlled Heian Maru and Ice-Tow start facing away from the player and fly straight without dodging incoming fire. They can still return fire. Human pilots retain normal steering and multiplayer starting orientations.
 
 The demo now defaults to the armed AI duel; passive gunnery practice remains selectable. Fragment directions are independently sampled uniformly over the dispersion disk on the authoritative host. HUD particles are illustrative randomized samples, not a preview of the next random shot.
 
@@ -78,7 +80,7 @@ Fusion full throttle reaches 12 g. Pilot tolerance is 6 g and engineer tolerance
 
 ## Fairness and release validation
 
-F2 opens the local AI audit view with its believed target position, observation age, uncertainty, aim and firing reason. AI receives a copied whitelist of its own state plus its observed track. Tests alter hidden position, thrust, attitude, hull and sensors and verify identical decisions until observation. Kill outcomes and combat controls use observed destruction, preventing premature outcome information. The AI can still aim precisely and react each simulation step; difficulty/reaction-time tuning remains a design choice.
+F4 opens the local AI audit view with its believed target position, observation age, uncertainty, aim and firing reason. AI receives a copied whitelist of its own state plus its observed track. Tests alter hidden position, thrust, attitude, hull and sensors and verify identical decisions until observation. Kill outcomes and combat controls use observed destruction, preventing premature outcome information. The AI can still aim precisely and react each simulation step; difficulty/reaction-time tuning remains a design choice.
 
 The uncertainty HUD draws a dashed radius around blind estimates. Reactor health and critical component/hull warnings are shown. Eclipse candidates are filtered for possible alignment including target-radius parallax before the four-occluder budget is applied.
 
@@ -148,9 +150,9 @@ Options save volume and keyboard bindings in local browser storage; duplicate ke
 
 ## Match flow, tactics and multiplayer refinement — 2026-12-01
 
-Victory, defeat and mutual destruction show a delayed debrief with elapsed time, own shots, remaining hull and surviving crew. Fly again restarts; Main menu exits. Multiplayer rematches are host-controlled. Tutorial prompts and lessons suppress the debrief.
+Victory opens the debrief immediately upon confirmation. Defeat and mutual destruction wait for the loss animation. The debrief appears with elapsed time, own shots, remaining hull and surviving crew. Fly again restarts; Main menu exits. Multiplayer rematches are host-controlled. Tutorial prompts and lessons suppress the debrief.
 
-Options now persist Easy, Standard or Hard opponents. Reaction cadence, bounded aim error, engagement steering, evasive direction, heat management and fine-fragment missile defense use only own state and sensor observations. The AI does not launch missiles. Seeded automated dogfights complete in roughly 69–74 seconds; these are repeatable regression scenarios, not a prediction of every human encounter. Run node scripts/playtest.js to reproduce.
+Options now persist Easy, Standard or Hard opponents. Reaction cadence, bounded aim error, engagement steering, evasive direction, heat management and fine-fragment missile defense use only own state and sensor observations. Only Lonestar Security launches missiles automatically, and only in Dogfight. It uses conventional missiles while it has a firm track, subject to the existing cooldown and ammunition limits. Manual launch controls are unchanged. Seeded automated dogfights complete in roughly 69–74 seconds; these are repeatable regression scenarios, not a prediction of every human encounter. Run node scripts/playtest.js to reproduce.
 
 Snapshots omit duplicated data, send object deltas with periodic full baselines, and reuse encoded JSON. The guest renders with a 75 ms movement buffer and at most 100 ms extrapolation. Lost contacts and blackout take effect immediately. Manual reconnect preserves the host match: host creates a reconnect offer, guest joins it, host accepts the answer. No host migration or page-reload recovery is provided. Remote controls are bounded and diagnostic/state-change fields are rejected. Both players should run the same build.
 
@@ -165,12 +167,12 @@ A complete local two-peer match was also verified through the UI: guest nuclear 
 
 ## Individual cold-gas attitude control
 
-The White Cat’s 24 authored cold-gas jets now produce forces and torques about its configured center of mass. A bounded allocator redistributes firing among healthy jets every control step, accounting for partial health, available power and attitude-controller damage. Pitch/yaw/roll commands request angular rates; releasing them requests active braking. With no working jets or power, existing angular momentum persists. Asymmetric residual forces contribute to actual ship acceleration. Both ship-relative and camera-relative controls use this system.
+The White Cat’s 24 authored cold-gas jets now produce forces and torques about its configured center of mass. A bounded allocator redistributes firing among healthy jets every control step, accounting for partial health, available power and attitude-controller damage. Pitch/yaw/roll commands request angular rates; releasing them requests active braking. With no working jets or power, existing angular momentum persists. Asymmetric residual forces contribute to actual ship acceleration. The pilot view follows the resulting ship attitude.
 
 Fine fragments can destroy exposed jets without penetrating the hull. Systems → Cold-gas attitude control lists each jet’s health and firing state. Visible pale gas plumes come from the matching authored nozzles. Mass, inertia and jet-force ratings are provisional gameplay values: the GLB provides geometry, not engineering mass properties. The configured CG sits just inside the large cargo cylinder at its junction with the engine spine. The tail swings around that point; model, muzzle, remote contacts and damage transforms share the same offset. Gas depletion and automatic mass redistribution after fuel consumption or core ejection are not modeled.
 
 
-Confirmed target destruction now persists in tracking cards and the aiming HUD after subsequent sensor loss. Unobserved destruction is not disclosed before sensor confirmation. Each railgun shot now produces 1,536 fine, 512 moderate or 30 coarse shards, retaining per-shard damage and randomized dispersion. The active-projectile threshold is9000; fragment graphics share one instanced mesh while their collision simulation remains individual.
+Confirmed target destruction now persists in tracking cards and the aiming HUD after subsequent sensor loss. If sensors miss the destruction, the match sends a final result after the eight-second explosion and signal travel time. A lost track alone never counts as a victory. Each railgun shot now produces 1,536 fine, 512 moderate or 30 coarse shards, retaining per-shard damage and randomized dispersion. The active-projectile threshold is9000; fragment graphics share one instanced mesh while their collision simulation remains individual.
 
 Nuclear clouds are white-hot and drift at the destroyed ship’s detonation velocity, while instantaneous damage and the sensor emission origin remain at the detonation point. Fragment coverage tests trace randomized shards through the actual hull at multiple orientations and offsets, including the edge of 300 m moderate and 500 m fine footprints (full diameters). Random dispersion remains probabilistic; this is not an automatic hit or guaranteed component damage.
 
@@ -186,6 +188,6 @@ Local and host physics run in a module Web Worker with one batch in flight; main
 
 AI precision fire switches to coarse only after one second of a stable, fresh, firm track, uncertainty at most 8m, and an intercept within five seconds. It returns to moderate when those conditions fail; missile defense remains fine.
 
-Flight controls: free orbit is persistent. Right-drag to choose a view and release to keep it; there is no chase spring or automatic recentering. Screen-relative WASD remains the default and moves the nose toward the requested screen direction, including front-facing views. Hold to turn through broadside. Release and press again to choose a new turn from the current view. Q/E roll around the ship’s nose and bank the camera horizon without changing its position or look direction. C selects advanced ship-relative controls. White NOSE and cyan VELOCITY markers distinguish heading from orbital motion.
+F1 maximizes the pilot view, F2 combat and F3 the map. Press the same key to restore all three. Drag the vertical divider to resize the left column or double-click it to reset. Right-drag the map and combat views independently. Steering and rolling preserve both angles. Scroll over the pilot view for optical zoom, the map for range or combat for dispersion. Middle-click the map to reset its angle. Select contacts in either external view and double-click to turn the combat camera toward a contact. Map dots trace coasting paths around the local primary, ignoring future thrust and third-body perturbations. The white path ends at the edge or after a full orbit. Other paths fade with distance.
 
 Combat finishing: moderate/coarse penetrations can now reduce hull integrity to zero, including after fusion-core ejection; structural failure also destroys the ship. Live missiles detonate on exposed gun, sensor and RCS hardware as well as the hull. Surviving optical sensors can confirm destruction without ranging hardware, and a received destruction flash confirms a known target after EMP recovery without waiting for quiet-wreck reacquisition.

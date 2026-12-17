@@ -1,0 +1,78 @@
+.flight-demo{--rail:#294150;--base:#08131e;--top:46px;--foot:40px}
+.in-menu #bridge,.in-menu footer{visibility:hidden}
+.flight-demo header,.flight-demo footer{height:var(--top);padding:0 14px;background:var(--base);border-bottom:1px solid var(--rail);z-index:10}
+.flight-demo .brand{font-size:16px;letter-spacing:2px}
+.brand small{display:none}
+.top-actions button,#more summary,#more .button-link{font:12px system-ui;padding:6px 12px;cursor:pointer}
+#more summary{color:#96e4ef;list-style:none}
+#more nav{position:absolute;right:10px;top:42px;background:#071522;border:1px solid #36536a;padding:8px;display:grid;gap:4px;width:170px}
+#bridge{position:absolute;inset:var(--top) 0 var(--foot);display:grid;grid-template-columns:var(--side) 5px 1fr;background:#02060c}
+#bridge>section,#scene{position:relative;min-height:0;min-width:0;overflow:hidden;isolation:isolate}
+#pilot{grid-area:1/1}#map{grid-area:2/1;border-top:1px solid #44617a;background:radial-gradient(ellipse,#0b1b29,#02070d)}
+#divider{grid-area:1/2/3/3;touch-action:none;cursor:col-resize;background:#152937;border-inline:1px solid #315268}
+#divider:hover,#divider:active{background:#76c9d6}
+#combat{grid-area:1/3/3/4;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#bridge:is([data-full=F1],[data-full=F2],[data-full=F3]){display:flex;justify-content:center}
+#bridge[data-full=F1]>:not(#pilot),#bridge[data-full=F2]>:not(#combat),#bridge[data-full=F3]>:not(#map){display:none}
+#bridge[data-full=F1] #pilot{width:min(100vw,100dvh - var(--top) - var(--foot));aspect-ratio:1;align-self:center}
+#bridge[data-full=F2] #combat,#bridge[data-full=F3] #map{width:100%}
+#bridge canvas:not(.contact-card canvas){inset:0}
+.viewbar{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:10px;padding:5px 10px;background:linear-gradient(#06121fef,#06121f33);color:#ade9f5;text-transform:uppercase;font:bold 11px Consolas,monospace;letter-spacing:1.6px;pointer-events:none;z-index:4}
+.viewbar button{pointer-events:auto;background:#071623b0;color:#b4dbe9;padding:3px 7px;font:11px Consolas,monospace;border-radius:3px}
+.viewbar [aria-pressed=true]{color:#77ffde}
+.viewbar output,.viewbar span{margin-right:auto;letter-spacing:.4px;font-weight:400;color:#94acc1}
+#pilot .drive-status{inset:auto 0 0;width:auto;display:grid;grid-template-columns:auto auto 1fr;align-items:center;background:#06111ccd;padding:8px 12px;gap:5px 10px;pointer-events:none}
+#pilot .eyebrow,#pilot #flightStats{font:11px Consolas,monospace;letter-spacing:0}
+#pilot #flightStats{text-align:right}
+#pilot .drive-status strong{font:15px Consolas,monospace;color:#ffbc69}
+#pilot .throttle-track{width:100%;grid-column:1/-1;grid-row:2}
+#scene .target-status{top:38px;right:10px;width:205px;padding:10px;background:#071523bf}
+#scene .stat{margin:4px 0;font:11px Consolas,monospace}
+#scene #contactCards{inset:38px auto auto 10px;transform:scale(.78);transform-origin:top left}
+#combat .weapon-dock{position:static;width:auto;border-radius:0;border:0;border-top:1px solid var(--rail);padding:8px 14px;background:var(--base);display:grid;grid-template-columns:minmax(126px,1fr) 4fr;gap:6px 16px}
+.weapon-heading{display:grid;gap:3px;margin:0;letter-spacing:.4px}
+.weapon-heading #traverseStatus{margin:0}
+#combat .weapon-fields{grid-template-columns:1.25fr .85fr 1fr auto;gap:12px}
+#combat .weapon-dock :is(button,select,input,output){margin:3px 0 0;padding:5px 8px;font:12px system-ui;height:28px;border-radius:3px}
+#combat .weapon-dock label{font-size:11px;min-width:0}
+#combat .weapon-dock output{display:block;padding-left:0}
+#combat .missile-row{grid-column:1/-1;margin:0;align-items:center;flex-wrap:nowrap}
+#combat .missile-row label{display:flex;align-items:center;gap:12px}
+#combat .missile-row select{width:auto}
+#combat .legend{display:none}
+.flight-demo footer{height:var(--foot);position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--rail);z-index:4}
+footer button,footer .ship-status{background:none;border:none;padding:0;position:static;pointer-events:auto;width:auto;font:12px Consolas,monospace}
+#health,#ownStats,#health .stat{display:flex;align-items:center;gap:16px;margin:0}
+#health .stat{gap:6px;font-size:11px}
+#health strong,#crewButton{color:#94e4d6;white-space:pre}
+#shipModelStatus{display:none}
+#damageAlert{position:absolute;bottom:48px;left:10px;background:#32170e;padding:10px}
+#crewDetails{width:min(560px,94vw)}
+#crewDetails .crew-panel{position:static;width:100%;border:0}
+#crewButton.alarm{color:#ff805a;animation:vital-flash .65s infinite alternate}
+#blackout{z-index:9}
+#toast{pointer-events:none;top:14px;left:44%;z-index:11;font:12px Consolas,monospace;color:#ffca88}
+#mapScale{white-space:nowrap}
+#bridge{--side:min(var(--split-vw,28.571vw),calc(100dvh - var(--top) - var(--foot) - 145px));grid-template-rows:var(--side) 1fr}
+@media(max-width:940px){#toast{top:50px;left:50%;background:#06111ce6}}
+@media(max-width:1180px){#locationSummary{display:none}#health,#ownStats{gap:8px}}
+@media(max-width:940px){
+ #health .stat:nth-child(2),#health .stat:nth-child(3),#scene #contactCards{display:none}
+ #combat .weapon-dock{grid-template-columns:1fr;gap:4px;padding:5px}
+ #combat .weapon-heading{display:flex;gap:12px}
+ #combat .weapon-fields{gap:4px}
+ #combat .missile-row{gap:6px}
+ #pilot .eyebrow{display:none}
+ #pilot #flightStats{grid-column:2/-1}
+ .viewbar{padding:4px;gap:4px;letter-spacing:0}
+}
+@media(max-width:680px){
+ #bridge{--side:min(32vw,calc(100dvh - 195px))}
+ #health .stat:not(:first-child),.viewbar output,#resetMap,#ammoStatus,#sensorNote,.target-status .stat:not(:first-of-type),#flightStats{display:none}
+ #scene .target-status{width:142px}
+ #crewButton{font-size:10px;white-space:normal}
+ #combat .weapon-fields{grid-template-columns:1fr 1fr}
+ #combat .missile-row label{min-width:0;font-size:0;gap:0}
+ #combat .missile-row select{max-width:106px}
+ #combat .weapon-dock button{padding:3px;font-size:10px}
+}

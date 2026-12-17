@@ -2,7 +2,7 @@ import {createRenderer} from './render.js';
 const renderer=createRenderer(document.getElementById('space')),B=globalThis.BABYLON;
 const state={time:0,own:{position:[0,0,0],forward:[1,0,0],up:[0,1,0],hull:100,thrust:60,gunAzimuth:0,gunElevation:0},contact:{position:[100000,0,0],firm:false,hull:0},projectiles:[],effects:[]};
 let view='side';
-function update(){renderer.render(state);document.getElementById('status').textContent=`${view} · thrust ${state.own.thrust.toFixed(2)} m/s² · gun azimuth ${state.own.gunAzimuth.toFixed(2)}, elevation ${state.own.gunElevation.toFixed(2)} rad`;}
+function update(){renderer.render(state);renderer.drawViews();document.getElementById('status').textContent=`${view} · thrust ${state.own.thrust.toFixed(2)} m/s² · gun azimuth ${state.own.gunAzimuth.toFixed(2)}, elevation ${state.own.gunElevation.toFixed(2)} rad`;}
 function setView(name){view=name;renderer.camera.target=new B.Vector3(-30,0,0);renderer.camera.radius=name==='rear'?400:500;renderer.camera.alpha={side:Math.PI/2,rear:Math.PI,front:0,quarter:2.4}[name];renderer.camera.beta=name==='quarter'?1.1:Math.PI/2;update();}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));document.querySelectorAll('[data-thrust]').forEach(b=>b.onclick=()=>{state.own.thrust=Number(b.dataset.thrust);update();});document.getElementById('gun').onclick=()=>{state.own.gunAzimuth=state.own.gunAzimuth?0:.6;state.own.gunElevation=state.own.gunElevation?0:.3;update();};
 setView('side');setInterval(update,100);

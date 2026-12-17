@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {orbitPath,mapProjection} from '../src/orbit-map.js';
+import {pilotQuality} from '../src/cockpit.js';
+import {initializeSensors} from '../src/sensor-suite.js';
+
+test('coasting paths follow the velocity and close after one revolution',()=>{
+ const ship={position:[100,0,0],velocity:[0,0,-10]};
+ const path=orbitPath(ship,10000,1e3);
+ assert.ok(path.every(p=>Math.abs(Math.hypot(...p)-100)<1e-8));
+ assert.ok(path[1][2]<0);
+ assert.ok(Math.abs(path.at(-1)[2])<1e-8);
+ assert.equal(path.filter(p=>p[0]>99.999999).length,2);
+ ship.velocity=[0,0,-16];
+ const escape=orbitPath(ship,10000,1e3);
+ assert.ok(Math.hypot(...escape.at(-1))>1000);
+ assert.ok(escape.flat().every(Number.isFinite));
+});
+test('orthographic projection preserves scale and the origin through orbit changes',()=>{
+ for(const alpha of [0,1,2,3]){
+  const project=mapProjection({alpha,beta:1});
+  assert.equal(Math.hypot(...project([0,0,0])),0);
+  const [x,y]=project([2,3,4]);
+  assert.deepEqual(project([4,6,8]),[2*x,2*y]);
+ }
+});
+test('only forward wide camera damage and lost sensor operation disable pilot video',()=>{
+ const ship={sensors:100};
+ const suite=initializeSensors(ship);
+ suite.clusters[1].instruments[0].health=0;
+ assert.equal(pilotQuality(ship),1);
+ ship.sensorBlackout=1;
+ assert.equal(pilotQuality(ship),0);
+ ship.sensorBlackout=0;
+ suite.clusters[0].instruments[0].health=35;
+ assert.equal(pilotQuality(ship),.35);
+ suite.clusters[0].instruments[0].health=0;
+ assert.equal(pilotQuality(ship),0);
+});
