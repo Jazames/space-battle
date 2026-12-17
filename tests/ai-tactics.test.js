@@ -3,7 +3,19 @@ import {createGame} from '../src/sim.js';import {aiObservation} from '../src/ai-
 const setup=()=>{const g=createGame(),o=aiObservation(g.ships[1],g.tracks.enemy,0);return o;};
 test('AI protects heat margin and resumes after cooling',()=>{const o=setup(),state={};o.own.railgunHeat=76;assert.equal(aiCommand(o.own,o.track,0,{state}).fire,false);assert.equal(state.cooling,true);o.own.railgunHeat=40;aiCommand(o.own,o.track,1,{state});assert.equal(state.cooling,true);o.own.railgunHeat=25;aiCommand(o.own,o.track,2,{state});assert.equal(state.cooling,false);});
 test('AI prioritizes sensor-known inbound missile with fine point defense',()=>{const o=setup(),p={id:42,owner:'player',kind:'missile',position:o.own.position.map((v,i)=>v+(i===0?10000:0)),velocity:o.own.velocity.map((v,i)=>v-(i===0?1000:0))};const c=aiCommand(o.own,o.track,0,{projectiles:[p]});assert.equal(c.targetId,42);assert.equal(c.shot.size,'fine');assert.equal(c.launch,false);assert.equal(c.tactic,'missile-defense');});
-test('difficulty controls observation reaction cadence',()=>{for(const [difficulty,reacted] of [['easy',false],['standard',true],['hard',true]]){const o=setup(),state={};aiCommand(o.own,o.track,0,{state,difficulty});const track=structuredClone(o.track);track.position[0]+=99999;aiCommand(o.own,track,.4,{state,difficulty});assert.equal(state.view.track.position[0]===track.position[0],reacted);}});
+test('all pilots sample the same observations and use the same predicted aim',()=>{
+ const o=setup(),directions=[];
+ for(const difficulty of ['novice','easy','medium','hard']){
+  const state={},options={state,difficulty};
+  directions.push(aiCommand(o.own,o.track,0,options).aimDirection);
+  const moved=structuredClone(o.track);moved.position[0]+=99999;
+  aiCommand(o.own,moved,.2,options);
+  assert.deepEqual(state.view.track.position,o.track.position);
+  aiCommand(o.own,moved,.4,options);
+  assert.deepEqual(state.view.track.position,moved.position);
+ }
+ for(const d of directions)assert.deepEqual(d,directions[0]);
+});
 test('observation discards hidden projectile fields and copies heat',()=>{const g=createGame(),p={id:1,kind:'missile',owner:'player',position:[1,2,3],velocity:[0,0,0],secretTarget:[9,9,9]};g.ships[1].railgunHeat=57;const o=aiObservation(g.ships[1],g.tracks.enemy,0,[p]);assert.equal(o.own.railgunHeat,57);assert.equal(o.projectiles[0].secretTarget,undefined);p.position[0]=90;assert.equal(o.projectiles[0].position[0],1);});
 
 test('standard AI damages coasting and powered straight targets using only sensor observations',async()=>{
