@@ -6,7 +6,7 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 export function recordHistory(g){
  if(g.history?.length&&g.time-g.history.at(-1).time<.05)return;
  g.history??=[];
- g.history.push({time:g.time,ships:g.ships.map(s=>({id:s.id,position:[...s.position],velocity:[...s.velocity],acceleration:[...(s.acceleration||[0,0,0])],properAcceleration:[...(s.properAcceleration||[0,0,0])],forward:[...s.forward],up:[...s.up],centerOfMass:s.centerOfMass?[...s.centerOfMass]:[0,0,0],hull:s.hull,thrust:s.engineThrust??s.thrust,driveMode:s.driveMode,railgunEmittingUntil:s.railgunEmittingUntil,heat:s.damage?.heat||0,emittingUntil:s.emittingUntil}))});
+ g.history.push({time:g.time,ships:g.ships.map(s=>({id:s.id,position:[...s.position],velocity:[...s.velocity],acceleration:[...(s.acceleration||[0,0,0])],properAcceleration:[...(s.properAcceleration||[0,0,0])],forward:[...s.forward],up:[...s.up],centerOfMass:s.centerOfMass?[...s.centerOfMass]:[0,0,0],hull:s.hull,thrust:s.engineThrust??s.thrust,driveMode:s.driveMode,lastShot:s.lastShot&&{...s.lastShot},guns:(s.guns??[s]).map(({gunAzimuth,gunElevation})=>({gunAzimuth,gunElevation})),railgunEmittingUntil:s.railgunEmittingUntil,heat:s.damage?.heat||0,emittingUntil:s.emittingUntil}))});
  while(g.history.length>3601)g.history.shift();
 }
 function observation(g,id,time){
@@ -20,6 +20,13 @@ export function updateSensors(g,dt){
  for(const own of g.ships){
   const target=g.ships.find(s=>s.id!==own.id),tr=g.tracks[own.id];
   if(tr.destroyed)continue;
+  // After the explosion ends, the match can confirm the result even if
+  // onboard instruments never recover. Do not send a fresh sensor reading.
+  const notice=g.matchNotices?.[target.id];
+  if(notice&&signalArrived(g.time,own.position,notice)){
+   tr.destroyed=true;tr.destroyedObservedAt=g.time;tr.firm=false;tr.thrust=0;
+   continue;
+  }
   // A bright, received destruction flash identifies the already-known target
   // without waiting to reacquire a quiet wreck after the EMP reboot.
   const destruction=(g.effects||[]).find(e=>e.destroyedShip===target.id&&g.time-e.time<e.duration&&signalArrived(g.time,own.position,e)&&sensorCoverage(own,e.position,{explosion:true}).instruments.some(i=>i.band.startsWith('visible')||i.band.endsWith('-ir')||i.band==='x-ray'||i.band==='gamma'));

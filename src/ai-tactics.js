@@ -1,3 +1,4 @@
+import {fliesOutbound} from './fleet.js';
 import {RAILGUN_SPEED} from './ballistics.js';
 import {add,sub,scale,dot,len,unit,cross} from './flight.js';
 export const AI_DIFFICULTIES=Object.freeze({easy:{reaction:.8,aimError:1.25},standard:{reaction:.35,aimError:.45},hard:{reaction:.15,aimError:.18}});
@@ -18,7 +19,8 @@ export function tacticalCommand(own,track,time,options,interceptFor){
   const r=sub(p.position,own.position),v=sub(p.velocity,own.velocity),closing=-dot(r,v)/(dot(v,v)||1),miss=len(add(r,scale(v,Math.max(0,closing))));
   return {p,time:closing,miss};
  }).filter(x=>x.time>0&&x.time<18&&x.miss<(x.p.kind==='missile'?2500:650+(x.p.cloudRadius||0))).sort((a,b)=>a.time-b.time);
- const threat=threats[0],missile=threats.find(x=>x.p.kind==='missile');
+ const outbound=fliesOutbound(own.model);
+ const threat=outbound?null:threats[0],missile=threats.find(x=>x.p.kind==='missile');
  const target=missile?{...missile.p,acceleration:[0,0,0],firm:true}:forecast(view.track,elapsed);
  const intercept=interceptFor(own,target),base=intercept.direction,range=Math.max(100,len(sub(target.position,own.position)));
  // Aiming mistakes scale with the apparent hull, rather than becoming kilometre
@@ -33,9 +35,9 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  // after a pass. Brake against measured relative velocity before a close pass.
  const relativeVelocity=sub(target.velocity,own.velocity),closing=-dot(sub(target.position,own.position),relativeVelocity)/range;
  const braking=!missile&&range<60000&&closing>350;
- const course=braking?unit(relativeVelocity):unit(sub(view.track.position,own.position));
+ const course=outbound?own.forward:braking?unit(relativeVelocity):unit(sub(view.track.position,own.position));
  const right=unit(cross(own.forward,own.up));
- let yaw=dot(course,right)*.9,pitch=dot(course,own.up)*.9;
+ let yaw=outbound?0:dot(course,right)*.9,pitch=outbound?0:dot(course,own.up)*.9;
  if(dot(course,own.forward)<-.5&&Math.abs(yaw)<.15)yaw=.7*maneuverSide;
  if(threat){const incoming=unit(sub(threat.p.position,own.position)),escape=scale(unit(cross(incoming,own.up)),maneuverSide);yaw=Math.max(-1,Math.min(1,dot(escape,unit(cross(own.forward,own.up)))));pitch=Math.max(-1,Math.min(1,dot(escape,own.up)));}
  const heat=own.railgunHeat||0;
@@ -56,7 +58,9 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  // Keep barrel slew error inside the footprint instead of firing with a fixed
  // angular tolerance that can miss by hundreds of metres on distant shots.
  const alignment=Math.min(.002,Math.atan(Math.max(1,actualRadius*.35)/Math.max(100,intercept.distance||RAILGUN_SPEED*flightTime)));
- return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,throttle:rest?0:Math.min(safe,threat?safe:!missile&&range<30000&&closing<350?.08:.22),yaw,pitch,roll:threat?.15*maneuverSide:0,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch:false,shot:{dispersion,delay,size:missile?'fine':coarse?'large':'medium'},tactic:missile?'missile-defense':threat?'evade':cooling?'cooling':coarse?'precision-fire':'engage',targetId:missile?.p.id};
+ const launch=options.scenario==='dogfight'&&own.model==='Lonestar'&&view.track.firm===true
+  &&!view.track.destroyed&&!rest&&own.missileCooldown<=0&&own.ammo?.conventional>0;
+ return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:Math.min(safe,outbound ? .22 : threat?safe:!missile&&range<30000&&closing<350?.08:.22),yaw,pitch,roll:threat?.15*maneuverSide:0,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot:{dispersion,delay,size:missile?'fine':coarse?'large':'medium'},tactic:missile?'missile-defense':threat?'evade':cooling?'cooling':coarse?'precision-fire':'engage',targetId:missile?.p.id};
 }
 
 

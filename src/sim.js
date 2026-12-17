@@ -1,11 +1,11 @@
-import {shipModel} from './fleet.js';
+import {shipModel,fliesOutbound} from './fleet.js';
 import {advanceCloud} from './cloud-gravity.js';
 import {projectileClouds,cloudOverlaps,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
 import {sweptNearShip} from './projectile-broadphase.js';
 import {displayProjectiles} from './projectile-display.js';
 import {WHITE_CAT_CENTER_OF_MASS} from './ship-mass.js';
 import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
-import {coolRailgun,heatRailgun,railgunStatus} from './railgun.js';
+import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {RAILGUN_SPEED,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
 import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
@@ -25,6 +25,7 @@ export const MU=3.986004418e14,PROJECTILE_SPEED=RAILGUN_SPEED;
 export const gravity=(p,mu=MU,context,seconds=0)=>orbitalGravity(p,mu,context,seconds);
 export function segmentDistance(a,b,p){const d=sub(b,a);return len(sub(add(a,scale(d,Math.max(0,Math.min(1,dot(sub(p,a),d)/(dot(d,d)||1))))),p));}
 const clone=x=>JSON.parse(JSON.stringify(x));
+const aiScenarios=new Set(['duel','dogfight','tutorial-encounter']);
 export function createGame(scenario='training',options={}){
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
@@ -35,7 +36,12 @@ export function createGame(scenario='training',options={}){
  }
  const g={scenario,environment,time:0,status:'active',ships,projectiles:[],events:[],tracks:{},nextId:1,commands:{},history:[]};
  initializeCombat(g);for(const s of ships){s.crew=createCrew();initializeSystems(s);initializeSensors(s);s.damage.chemical={fuel:100,health:100};s.driveMode='fusion';s.radius=140;}
- for(const s of ships){const t=ships.find(t=>t!==s);initializeFlight(s,sub(t.position,s.position));s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:unit(sub(s.position,t.position)),up:[0,1,0],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
+ for(const s of ships){
+  const other=ships.find(t=>t!==s);
+  const outbound=s.id==='enemy'&&aiScenarios.has(scenario)&&fliesOutbound(s.model);
+  initializeFlight(s,outbound?sub(s.position,other.position):sub(other.position,s.position));
+ }
+ for(const s of ships){const t=ships.find(t=>t!==s);s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:[...t.forward],up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
  if(scenario==='dogfight')for(const s of ships){s.throttle=.15;s.thrust=MAX_FUSION_ACCELERATION*.15;s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);const other=ships.find(t=>t!==s);g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;}
  recordHistory(g);return g;
 }
@@ -43,9 +49,12 @@ export function applyCommand(g,id,command){if(g.ships.some(s=>s.id===id))g.comma
 function fire(g,s,c){
  s.shotsFired=(s.shotsFired||0)+1;
  s.railgunEmittingUntil=g.time+5;
- g.weaponSignals??=[];g.weaponSignals.push({id:g.nextId++,owner:s.id,time:g.time,position:muzzlePosition(s)});
+ // Freeze the firing mount before advancing the round-robin cursor.
+ const origin=muzzlePosition(s),mount=s.activeGun??0,shotId=g.nextId++;
+ s.lastShot={mount,time:g.time,shotId};
+ g.weaponSignals??=[];g.weaponSignals.push({id:shotId,owner:s.id,time:g.time,mount,position:[...origin]});
  const settings=c.shot||{},size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
- g.projectiles.push({id:g.nextId++,kind:'round',lifetime:Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5),shotId:g.weaponSignals.at(-1).id,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:muzzlePosition(s),velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin:muzzlePosition(s),initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});heatRailgun(s);s.cooldown=.25+Math.max(0,100-s.weapons)/100;s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
+ g.projectiles.push({id:g.nextId++,kind:'round',lifetime:Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5),shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
 }
 // Close-range game ability. Resolve at the first overlap in the current
 // frame, in the same event order as other interceptions.
@@ -71,10 +80,10 @@ function tick(g,dt,inputs){
  for(const s of g.ships){
   const active=s.hull>0&&!(g.tracks[s.id].destroyed||(g.tracks[s.id].firm&&g.tracks[s.id].hull<=0));
   let c=active?(inputs[s.id]||g.commands[s.id]||{}):{throttle:0};
-  if(active&&s.id==='enemy'&&['duel','dogfight','tutorial-encounter'].includes(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={dispersion:.012,delay:.3,size:'fine'};}g.aiDebug=explainAI(o,c);}
+  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={dispersion:.012,delay:.3,size:'fine'};}g.aiDebug=explainAI(o,c);}
   for(const key of ['missileCooldown','cooldown','empCooldown','sensorBlackout'])s[key]=Math.max(0,s[key]-dt);
   if(c.sensorPriority)s.sensorSuite.priority=c.sensorPriority;
-  coolRailgun(s,dt);
+  advanceBattery(s,dt);
   controlFlight(s,c,dt);
   if(['fusion','chemical'].includes(c.driveMode))s.driveMode=c.driveMode;
   const previousFusion=s.damage.fusion.state,emergency=advanceFusion(s,dt);
@@ -151,7 +160,7 @@ function tick(g,dt,inputs){
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
 export function snapshot(g,viewer='player'){
  const own=g.ships.find(s=>s.id===viewer)||g.ships[0],target=g.ships.find(s=>s!==own),tr=g.tracks[own.id];
- const contact={id:target.id,model:target.model,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust}:{})};
+ const contact={id:target.id,model:target.model,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const projectiles=observedProjectiles(g,own);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});

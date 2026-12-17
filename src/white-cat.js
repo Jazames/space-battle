@@ -88,9 +88,10 @@ export function createWhiteCatShip(scene,name,enemy=false,model=FLEET[0]){
    }
    const track=parents['track'+suffix],barrel=parents['barrel'+suffix];
    track.scaling.setAll(scale);
-   articulations.push({track,barrel,angle});
+   const tip=suffix?new B.TransformNode(name+' muzzle '+suffix,scene):gun;
+   tip.parent=barrel;tip.position.set(0,FOUNDRY.tip,0);
+   articulations.push({track,barrel,angle,tip});
   }
-  gun.parent=parents.barrel;gun.position.set(0,FOUNDRY.tip,0);
   updateGun();
   for(const template of asset.templates){const mesh=template.clone(name+' '+template.name,parents[template.metadata.part]);mesh.setEnabled(true);mesh.renderingGroupId=2;mesh.isPickable=false;}
   for(const [i,[ex,ey,ez]] of asset.engines.entries()){
@@ -101,12 +102,13 @@ export function createWhiteCatShip(scene,name,enemy=false,model=FLEET[0]){
   root.metadata={...root.metadata,displayLength:WHITE_CAT_DISPLAY_LENGTH,sourceBounds:asset.bounds,sourceMeshCount:asset.sourceMeshCount,materialBatches:asset.materialBatches};
   placeholder.dispose();pm.dispose();setStatus('ready',model.name.toUpperCase()+' / FOUNDRY');return asset;
  }).catch(error=>{setStatus('error','MODEL LOAD FAILED / '+error.message);console.error('White Cat model:',error);return null;});
- function updateGun(azimuth=0,elevation=0){
-  for(const {track,barrel,angle} of articulations){
-   track.rotation.y=angle-azimuth;barrel.rotation.z=-elevation;
+ function updateGun(azimuth=0,elevation=0,guns){
+  for(const [index,{track,barrel,angle}] of articulations.entries()){
+   track.rotation.y=angle-(guns?.[index]?.gunAzimuth??azimuth);barrel.rotation.z=-(guns?.[index]?.gunElevation??elevation);
   }
  }
- return {root,plume,plumes,gun,ready,updateGun,model};
+ function muzzle(index){return articulations[index]?.tip.computeWorldMatrix(true).getTranslation();}
+ return {root,plume,plumes,gun,ready,updateGun,muzzle,model};
 }
 
 

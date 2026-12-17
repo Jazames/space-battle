@@ -2,12 +2,13 @@ import {initializeRCS,advanceAttitude} from './rcs.js';
 import {refineOrbitalIntercept,propagateOrbit} from './orbital.js';
 import {tacticalCommand} from './ai-tactics.js';
 import {RAILGUN_SPEED} from './ballistics.js';
-import {muzzlePosition} from './ship-geometry.js';
+import {initializeBattery,selectGun} from './railgun.js';
+import {mountLayouts,muzzlePosition} from './ship-geometry.js';
 export const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),unit=a=>scale(a,1/(len(a)||1));
 export const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0));
 export function rotate(v,axis,angle){axis=unit(axis);return add(add(scale(v,Math.cos(angle)),scale(cross(axis,v),Math.sin(angle))),scale(axis,dot(axis,v)*(1-Math.cos(angle))));}
-export function initializeFlight(s,forward){s.forward=unit(forward);s.up=unit(sub([0,1,0],scale(s.forward,dot([0,1,0],s.forward))));if(len(s.up)<.1)s.up=[1,0,0];s.throttle=0;s.gunAzimuth=0;s.gunElevation=0;s.gunDirection=[...s.forward];s.acceleration=[0,0,0];s.properAcceleration=[0,0,0];initializeRCS(s);s.angularMomentum=[0,0,0];s.angularVelocity=[0,0,0];}
+export function initializeFlight(s,forward){s.forward=unit(forward);s.up=unit(sub([0,1,0],scale(s.forward,dot([0,1,0],s.forward))));if(len(s.up)<.1)s.up=[1,0,0];s.throttle=0;s.gunAzimuth=0;s.gunElevation=0;s.gunDirection=[...s.forward];s.acceleration=[0,0,0];s.properAcceleration=[0,0,0];initializeBattery(s);initializeRCS(s);s.angularMomentum=[0,0,0];s.angularVelocity=[0,0,0];}
 function vector(v,fallback){return Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&len(v)>.01?unit(v):fallback;}
 // Keep the turn axis in camera coordinates for the duration of a gesture.
 // Recomputing it from the nose every tick stalls when the nose reaches the
@@ -37,14 +38,26 @@ export function controlFlight(s,c,dt){
  const desiredRate=add(steer,scale(rollAxis,clamp(c.roll,-1,1)*.7));
  advanceAttitude(s,desiredRate,dt,s.blackout<=0&&(s.crew?.[0]?.health??100)>0);
  const desired=vector(c.aimDirection,s.gunDirection),right=unit(cross(s.up,s.forward));
+ if(!mountLayouts[s.model]){slew(s,s,desired,s.up,right,dt);return;}
+ const target=s.guns&&c.aimRange>0?add(muzzlePosition(s),scale(desired,c.aimRange)):null;
+ for(const [index,gun] of (s.guns??[s]).entries()){
+  const {zero}=mountLayouts[s.model][index];
+  const localUp=add(scale(s.up,Math.cos(zero)),scale(right,Math.sin(zero)));
+  const localRight=unit(cross(localUp,s.forward));
+  const direction=target?unit(sub(target,muzzlePosition(s,index))):desired;
+  slew(s,gun,direction,localUp,localRight,dt);
+ }
+ if(s.guns)selectGun(s);
+}
+function slew(s,gun,desired,up,right,dt){
  let elevation=Math.acos(clamp(dot(desired,s.forward),-1,1));
- let azimuth=Math.atan2(dot(desired,right),dot(desired,s.up));
+ let azimuth=Math.atan2(dot(desired,right),dot(desired,up));
  // Authored carriage follows a 200-degree track, including physical end stops.
  const minimum=-Math.PI/18,maximum=Math.PI*19/18;
  if(azimuth<minimum)azimuth+=2*Math.PI;
  if(azimuth>maximum)azimuth=(azimuth-maximum<minimum+2*Math.PI-azimuth)?maximum:minimum;
  // Prefer a reachable direction over a shorter move to an inaccurate end stop.
- const rawAzimuth=Math.atan2(dot(desired,right),dot(desired,s.up));
+ const rawAzimuth=Math.atan2(dot(desired,right),dot(desired,up));
  const candidates=[{azimuth,elevation}];
  for(const alternateElevation of [-elevation,2*Math.PI-elevation]){
   if(alternateElevation < -Math.PI/9-1e-10 || alternateElevation > 10*Math.PI/9+1e-10)continue;
@@ -53,14 +66,15 @@ export function controlFlight(s,c,dt){
    if(alternate>=minimum&&alternate<=maximum)candidates.push({azimuth:alternate,elevation:alternateElevation});
   }
  }
- const error=c=>1-dot(desired,add(scale(s.forward,Math.cos(c.elevation)),scale(add(scale(s.up,Math.cos(c.azimuth)),scale(right,Math.sin(c.azimuth))),Math.sin(c.elevation))));
- const travel=c=>Math.max(Math.abs(c.azimuth-s.gunAzimuth)/.7,Math.abs(c.elevation-s.gunElevation)/.42);
+ const error=c=>1-dot(desired,add(scale(s.forward,Math.cos(c.elevation)),scale(add(scale(up,Math.cos(c.azimuth)),scale(right,Math.sin(c.azimuth))),Math.sin(c.elevation))));
+ const travel=c=>Math.max(Math.abs(c.azimuth-gun.gunAzimuth)/.7,Math.abs(c.elevation-gun.gunElevation)/.42);
  candidates.sort((a,b)=>Math.abs(error(a)-error(b))>1e-10?error(a)-error(b):travel(a)-travel(b));
+ if(s.guns)gun.canReach=error(candidates[0])<1e-10;
  ({azimuth,elevation}=candidates[0]);
- const angularDelta=azimuth-s.gunAzimuth;
- if(s.blackout<=0&&s.weapons>0&&(s.damage?.powerAvailable??100)>10){s.gunAzimuth+=clamp(angularDelta,-.7*dt,.7*dt);s.gunElevation+=clamp(elevation-s.gunElevation,-.42*dt,.42*dt);}
- s.gunDirection=unit(add(scale(s.forward,Math.cos(s.gunElevation)),scale(add(scale(s.up,Math.cos(s.gunAzimuth)),scale(right,Math.sin(s.gunAzimuth))),Math.sin(s.gunElevation))));
- s.gunError=Math.acos(clamp(dot(desired,s.gunDirection),-1,1));
+ const angularDelta=azimuth-gun.gunAzimuth;
+ if(s.blackout<=0&&s.weapons>0&&(s.damage?.powerAvailable??100)>10){gun.gunAzimuth+=clamp(angularDelta,-.7*dt,.7*dt);gun.gunElevation+=clamp(elevation-gun.gunElevation,-.42*dt,.42*dt);}
+ gun.gunDirection=unit(add(scale(s.forward,Math.cos(gun.gunElevation)),scale(add(scale(up,Math.cos(gun.gunAzimuth)),scale(right,Math.sin(gun.gunAzimuth))),Math.sin(gun.gunElevation))));
+ gun.gunError=Math.acos(clamp(dot(desired,gun.gunDirection),-1,1));
 }
 export function predictedIntercept(own,track,speed=RAILGUN_SPEED){
  const origin=muzzlePosition(own),r=sub(track.position,origin),v=sub(track.velocity,own.velocity);

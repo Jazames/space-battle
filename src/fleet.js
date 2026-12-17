@@ -12,3 +12,5 @@ export const FLEET=ships.map(([id,name,role,path])=>{
  return {id,name,role,url:base+'.glb',image:base+'.png'};
 });
 export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];
+// These AI freighters maintain a steady outbound course under fire.
+export const fliesOutbound=model=>model==='Heian-Maru'||model==='Ice-Tow';

@@ -8,11 +8,17 @@ import {addBreach,damageSystem} from './ship-systems.js';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),unit=a=>scale(a,1/(len(a)||1));
 export const WEAPONS={conventional:{speed:1700,damage:48,radius:240,emp:0},nuclear:{speed:1400,damage:150,radius:2200,emp:1000000},emp:{speed:1900,damage:0,radius:0,emp:1000000}};
 export function initializeCombat(g){g.effects=[];for(const s of g.ships){s.weapons=100;s.missileCooldown=0;s.ammo={conventional:12,nuclear:4,emp:8};s.components=[{id:'sensors',offset:53,radius:20,health:100},{id:'weapons',offset:31,radius:22,health:100},{id:'reactor',offset:-10,radius:24,health:100},{id:'engines',offset:-48,radius:23,health:100}];s.destroyed=false;s.roll=0;}}
-function event(g,type,position,radius,owner,velocity){g.effects.push({id:g.nextId++,type,position:[...position],radius,time:g.time,duration:type==='nuclear'?8:1.5,owner,...(velocity?{velocity:[...velocity],emissionPosition:[...position]}:{})});}
+const nuclearDuration=8;
+function event(g,type,position,radius,owner,velocity){g.effects.push({id:g.nextId++,type,position:[...position],radius,time:g.time,duration:type==='nuclear'?nuclearDuration:1.5,owner,...(velocity?{velocity:[...velocity],emissionPosition:[...position]}:{})});}
 function impact(g,s,local,radius,owner){event(g,'impact',toWorld(s,local),radius,owner);const e=g.effects.at(-1);e.duration=.32;e.emissionPosition=[...e.position];e.target=s.id;e.localPosition=[...local];e.velocity=[...s.velocity];}
 export function blast(g,position,kind,owner,source=null){const w=WEAPONS[kind];event(g,kind,position,(w.radius||w.emp),owner,kind==='nuclear'?source?.velocity:undefined);if(kind==='nuclear'&&source?.destroyed)g.effects.at(-1).destroyedShip=source.id;g.events.push({time:g.time,type:kind,owner,position:[...position]});for(const s of g.ships){if(s.destroyed)continue;const d=len(sub(s.position,position));if(w.emp&&d<w.emp)s.sensorBlackout=Math.max(s.sensorBlackout,6);if(w.radius&&d<w.radius){const damage=w.damage*(1-d/w.radius);s.hull=Math.max(0,s.hull-damage);for(const jet of s.rcs?.thrusters||[])damageThruster(s,jet.id,damage);for(const c of s.components)c.health=Math.max(0,c.health-damage*.35);sync(s);if(s.damage){damageSystem(s,'cooling',damage*.25);damageSystem(s,'power',damage*.2);if(damage>10)addBreach(s,[35,0,0],damage*.00002);}if(s.hull<=0)destroy(g,s,owner);}}}
 function sync(s){for(const name of ['weapons','engines'])s[name]=s.components.find(c=>c.id===name).health;}
-export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull=0;s.thrust=0;s.throttle=0;s.properAcceleration=[0,0,0];for(const crew of s.crew||[])crew.health=0;g.events.push({time:g.time,type:'destroyed',target:s.id,owner,position:[...s.position]});blast(g,s.position,'nuclear',s.id,s);g.status=g.ships.every(v=>v.destroyed)?'draw':g.ships[0].destroyed?'defeat':'victory';}
+export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull=0;s.thrust=0;s.throttle=0;s.properAcceleration=[0,0,0];for(const crew of s.crew||[])crew.health=0;g.events.push({time:g.time,type:'destroyed',target:s.id,owner,position:[...s.position]});
+ // Match adjudication survives both effect expiry and the rolling combat log.
+ // Only an actual destruction schedules a notice, never a lost sensor track.
+ g.matchNotices??={};
+ g.matchNotices[s.id]={time:g.time+nuclearDuration,position:[...s.position]};
+ blast(g,s.position,'nuclear',s.id,s);g.status=g.ships.every(v=>v.destroyed)?'draw':g.ships[0].destroyed?'defeat':'victory';}
 export function penetrate(g,p,s,before,oldPosition){
  // Apply armor only at this contact. Keep the original projectile intact
  // for replay and for any other ship it encounters.
@@ -20,16 +26,20 @@ export function penetrate(g,p,s,before,oldPosition){
   p={...p,size:'fine',damage:p.kind==='fragment'?3:35};
  }
  const start=toLocal(s,sub(before,oldPosition)),end=toLocal(s,sub(p.position,s.position)),hit=firstHullHit(start,end);
- const rawEnergy=(p.damage||7),gunCenter=gunMountLocal(s);
+ const rawEnergy=(p.damage||7);
+ let gunHit=null,gunCenter;
+ for(let i=0;i<(s.guns?.length??1);i++){
+  const center=gunMountLocal(s,i),interval=sphereInterval(start,end,center,10);
+  if(interval&&(!gunHit||interval[0]<gunHit[0])){gunHit=interval;gunCenter=center;}
+ }
  // Any physical spacecraft contact detonates a live missile, including exposed
  // sensors, gun and thrusters. Do this before fragment-only equipment handling.
  if(p.kind==='missile'){
-  const intervals=[hit?.interval,sphereInterval(start,end,gunCenter,10),...(s.rcs?.thrusters||[]).map(t=>sphereInterval(start,end,t.position,1.2)),...(s.sensorSuite?.clusters||[]).map(c=>sphereInterval(start,end,c.position,4))].filter(Boolean);
+  const intervals=[hit?.interval,gunHit,...(s.rcs?.thrusters||[]).map(t=>sphereInterval(start,end,t.position,1.2)),...(s.sensorSuite?.clusters||[]).map(c=>sphereInterval(start,end,c.position,4))].filter(Boolean);
   if(!intervals.length)return false;const t=Math.min(...intervals.map(h=>h[0])),point=add(start,scale(sub(end,start),t));blast(g,toWorld(s,point),p.payload,p.owner,p);return true;
  }
  const jets=(s.rcs?.thrusters||[]).map(t=>({t,h:sphereInterval(start,end,t.position,1.2)})).filter(x=>x.h&&(!hit||x.h[0]<=hit.interval[0])).sort((a,b)=>a.h[0]-b.h[0]);
  if(jets.length){damageThruster(s,jets[0].t.id,rawEnergy*35);impact(g,s,jets[0].t.position,3,p.owner);if(p.size==='fine'||!hit)return true;}
- const gunHit=sphereInterval(start,end,gunCenter,10);
  if(gunHit&&(!hit||gunHit[0]<hit.interval[0])){s.weapons=Math.max(0,s.weapons-rawEnergy*4);s.components.find(c=>c.id==='weapons').health=s.weapons;impact(g,s,gunCenter,10,p.owner);if(p.size==='fine'||!hit)return true;}
  const cluster=s.sensorSuite?.clusters.find(c=>{const h=sphereInterval(start,end,c.position,4);return h&&(!hit||h[0]<=hit.interval[0]);});
  if(cluster){damageSensors(s,cluster.position,rawEnergy*3);if(p.size==='fine'||!hit){impact(g,s,cluster.position,8,p.owner);return true;}}
