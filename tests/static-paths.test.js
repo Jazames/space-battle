@@ -43,15 +43,23 @@ test('Foundry hull and integrated swivel provide the expected model anchors',asy
 
 test('fleet IDs resolve only to known ships, including both Ice-Tow drives',async()=>{
  assert.equal(new Set(FLEET.map(s=>s.id)).size,FLEET.length);
- for(const id of ['white-cat','Fast-Burn-Liner','Heian-Maru','Ice-Tow','Tuf-Voyaging','Lonestar'])assert.equal(shipModel(id).id,id);
+ for(const id of ['white-cat','Fast-Burn-Liner','Heian-Maru','Ice-Tow','Tuf-Voyaging','Lonestar','Black-Cat'])assert.equal(shipModel(id).id,id);
  for(const bad of ['../bogus.glb',{},null,undefined,'constructor'])assert.equal(shipModel(bad).id,'white-cat');
- for(const ship of FLEET.slice(1)){
+ for(const ship of FLEET){
   assert.equal(shipModel(ship.id),ship);
   const b=await readFile(ship.url);
   const gltf=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)));
-  assert.equal(gltf.nodes.filter(n=>/chemical cluster(\.\d+)? \/ Carbon/i.test(n.name)).length,ship.id==='Ice-Tow'?2:1);
+  assert.equal(gltf.nodes.filter(n=>/Recessed (drive|chemical) cluster(\.\d+)? \/ Carbon/i.test(n.name)).length,ship.id==='Ice-Tow'?2:1);
   assert.ok(gltf.animations.length>0);
  }
+});
+
+test('Black Cat exports dark enamel and the cargo rig',async()=>{
+ const file=await readFile(shipModel('Black-Cat').url);
+ const {materials,nodes}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+ const paint=materials.find(m=>m.name==='Midnight enamel').pbrMetallicRoughness;
+ assert.ok(paint.baseColorFactor.slice(0,3).every(c=>c<.1));
+ assert.ok(nodes.some(n=>n.name==='Travelling bridge'));
 });
 
 test('Lonestar supplies its display rig and a single six-second preview',async()=>{

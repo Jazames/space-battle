@@ -68,7 +68,9 @@ Babylon.js 9.38.0 and its glTF loader are bundled under Apache 2.0; see `vendor/
 
 Choose your hull and opponent under Single player scenarios. Multiplayer pilots choose their own hull before creating an offer or answer. The browser remembers your selection for subsequent flights, including the tutorial. Only a catalog ID crosses the network.
 
-White Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging and [Lonestar Security](assets/foundry-animated/Lonestar/README.md) share flight controls and core hull hitboxes. Every shot and launch flash uses the firing barrel’s own tip. Lonestar alone has automatic point defense within 1 km against hostile missiles at any speed and other slow projectiles up to 2 km/s relative speed. Railgun rounds and fragments bypass it. Permanent ablative armor treats moderate hits as fine, including exterior damage. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
+Black Cat carries White Cat’s cargo rig and single railgun under midnight enamel and graphite panels.
+
+White Cat, Black Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging and [Lonestar Security](assets/foundry-animated/Lonestar/README.md) share flight controls and core hull hitboxes. Every shot and launch flash uses the firing barrel’s own tip. Lonestar alone has automatic point defense within 1 km against hostile missiles at any speed and other slow projectiles up to 2 km/s relative speed. Railgun rounds and fragments bypass it. Permanent ablative armor treats moderate hits as fine, including exterior damage. Hulls fit the same display length. The new ships use their starting flight poses, with exhaust at their own drive ports. The deployment clips are previews of mechanisms, with no cargo release, escape pod or grapple gameplay yet.
 
 ## Latest gameplay update
 

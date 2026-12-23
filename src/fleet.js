@@ -5,13 +5,15 @@ const ships=[
  ['Heian-Maru','Heian Maru','Dronescoop carrier'],
  ['Ice-Tow','Ice-Tow','Twin-drive tractor'],
  ['Tuf-Voyaging','Tuf Voyaging','Grapple ship'],
- ['Lonestar','Lonestar Security','Slate C patrol ship']
+ ['Lonestar','Lonestar Security','Slate C patrol ship'],
+ ['Black-Cat','Black Cat','Cargo ship']
 ];
 export const FLEET=ships.map(([id,name,role,path])=>{
  const base=path||'./assets/foundry-animated/'+id+'/'+id;
  return {id,name,role,url:base+'.glb',image:base+'.png'};
 });
 export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];
+export const hasCatHull=model=>model.id==='white-cat'||model.id==='Black-Cat';
 // These AI freighters maintain a steady outbound course under fire.
 export const fliesOutbound=model=>model==='Heian-Maru'||model==='Ice-Tow';
 // Least fragment grade that can penetrate this hull in the damage model.

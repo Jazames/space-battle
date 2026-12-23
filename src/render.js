@@ -1,4 +1,4 @@
-import {FLEET} from './fleet.js';
+import {FLEET,hasCatHull} from './fleet.js';
 import {createImpactSparks} from './impact-sparks.js';
 import {createFlightCamera} from './flight-camera.js';
 import {createFragmentRenderer} from './fragment-renderer.js';
@@ -27,7 +27,7 @@ export function createRenderer(canvas,settings){
   if(own?.model!==player){
    own?.root.dispose();
    own=createShip(scene,player.name,false,player);
-   rcsPlumes=player===FLEET[0]?createRCSPlumes(scene,own.root):null;
+   rcsPlumes=hasCatHull(player)?createRCSPlumes(scene,own.root):null;
   }
   if(enemy?.model!==opponent){
    enemy?.root.dispose();

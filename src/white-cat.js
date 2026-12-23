@@ -1,4 +1,4 @@
-import {FLEET} from './fleet.js';
+import {FLEET,hasCatHull} from './fleet.js';
 import {createSensorPods} from './sensor-model.js';
 import {FOUNDRY} from './ship-geometry.js';
 import {createEnginePlume} from './exhaust.js';
@@ -67,7 +67,7 @@ export async function loadWhiteCatAssets(scene,source=WHITE_CAT_URL){
 }
 
 export function createWhiteCatShip(scene,name,enemy=false,model=FLEET[0]){
- const root=new B.TransformNode(name,scene);if(model===FLEET[0])createSensorPods(scene,root);root.metadata={model:model.name,status:'loading'};
+ const root=new B.TransformNode(name,scene);if(hasCatHull(model))createSensorPods(scene,root);root.metadata={model:model.name,status:'loading'};
  const placeholder=B.MeshBuilder.CreateCylinder(name+' loading silhouette',{height:160,diameter:45,tessellation:16},scene);placeholder.rotation.z=-Math.PI/2;placeholder.parent=root;placeholder.renderingGroupId=2;
  const pm=new B.StandardMaterial(name+' loading wireframe',scene);pm.wireframe=true;pm.emissiveColor=new B.Color3(.1,.3,.4);pm.alpha=.25;placeholder.material=pm;
  const plume=createEnginePlume(scene,name,'fusion');plume.parent=root;plume.position.x=-80;plume.setEnabled(false);
