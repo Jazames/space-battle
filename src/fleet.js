@@ -6,7 +6,8 @@ const ships=[
  ['Ice-Tow','Ice-Tow','Twin-drive tractor'],
  ['Tuf-Voyaging','Tuf Voyaging','Grapple ship'],
  ['Lonestar','Lonestar Security','Slate C patrol ship'],
- ['Black-Cat','Black Cat','Cargo ship']
+ ['Black-Cat','Black Cat','Cargo ship'],
+ ['Sweaty','Sweaty','Mining torchship']
 ];
 export const FLEET=ships.map(([id,name,role,path])=>{
  const base=path||'./assets/foundry-animated/'+id+'/'+id;

@@ -43,7 +43,7 @@ test('Foundry hull and integrated swivel provide the expected model anchors',asy
 
 test('fleet IDs resolve only to known ships, including both Ice-Tow drives',async()=>{
  assert.equal(new Set(FLEET.map(s=>s.id)).size,FLEET.length);
- for(const id of ['white-cat','Fast-Burn-Liner','Heian-Maru','Ice-Tow','Tuf-Voyaging','Lonestar','Black-Cat'])assert.equal(shipModel(id).id,id);
+ for(const id of ['white-cat','Fast-Burn-Liner','Heian-Maru','Ice-Tow','Tuf-Voyaging','Lonestar','Black-Cat','Sweaty'])assert.equal(shipModel(id).id,id);
  for(const bad of ['../bogus.glb',{},null,undefined,'constructor'])assert.equal(shipModel(bad).id,'white-cat');
  for(const ship of FLEET){
   assert.equal(shipModel(ship.id),ship);
@@ -60,6 +60,14 @@ test('Black Cat exports dark enamel and the cargo rig',async()=>{
  const paint=materials.find(m=>m.name==='Midnight enamel').pbrMetallicRoughness;
  assert.ok(paint.baseColorFactor.slice(0,3).every(c=>c<.1));
  assert.ok(nodes.some(n=>n.name==='Travelling bridge'));
+});
+
+test('Sweaty has ore bunkers and an animated bow cutter',async()=>{
+ const file=await readFile(shipModel('Sweaty').url);
+ const {nodes,animations}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+ assert.ok(nodes.some(n=>n.name==='Ore bunkers'));
+ assert.ok(animations.some(a=>a.channels.some(({target})=>
+  nodes[target.node].name==='Rotary cutter'&&target.path==='rotation')));
 });
 
 test('Lonestar supplies its display rig and a single six-second preview',async()=>{
