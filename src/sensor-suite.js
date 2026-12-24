@@ -23,6 +23,7 @@ export function sensorSummary(ship){
  return {health:instruments.reduce((n,i)=>n+i.health,0)/instruments.length,operational:live.length,total:instruments.length,ranging:live.filter(i=>i.ranging).length,bands:[...new Set(live.map(i=>i.band))],capacity:live.reduce((n,i)=>n+Math.floor(i.capacity*sensorOperatingQuality(ship,i)),0)};
 }
 // Spectral availability is evaluated only from the retarded observation supplied by the caller.
+export const fusionBurn=signature=>signature.driveMode==='fusion'&&signature.thrust>0;
 export function sensorSignal(band,signature={}){
  const hot=(signature.thrust||0)>0,fusion=hot&&signature.driveMode!=='chemical',emitting=!!signature.emitting;
  if(band==='lidar')return 1;
@@ -42,6 +43,21 @@ export function sensorCoverage(ship,position,signature={},eligible=null){
  const suite=initializeSensors(ship),instruments=[];let quality=0,ranging=false,capacity=0,angularError=1;
  const power=(ship.sensorBlackout>0||ship.sensors<=0)?0:(ship.damage?.powerAvailable??100)/100*(ship.damage?.systems.communications??100)/100;
  if(power<=0)return {instruments,quality,ranging,capacity,angularError};
- for(const i of eligible||suite.clusters.flatMap(c=>c.instruments)){if(i.health<=0||distance>i.maxRange)continue;const gain=i.health/100*power,signal=sensorSignal(i.band,signature);if(signal<=0)continue;i.fovCos??=Math.cos(i.fov*Math.PI/360);if(lx*i.pointing[0]+ly*i.pointing[1]+lz*i.pointing[2]<i.fovCos)continue;instruments.push(i);quality=Math.max(quality,gain*signal);ranging ||= i.ranging;capacity+=Math.floor(i.capacity*gain);angularError=Math.min(angularError,.0002/(i.magnification*Math.max(.05,gain)));}
+ const beacon=fusionBurn(signature);
+ for(const i of eligible||suite.clusters.flatMap(c=>c.instruments)){
+  if(i.health<=0)continue;
+  if(!beacon){
+   if(distance>i.maxRange)continue;
+   i.fovCos??=Math.cos(i.fov*Math.PI/360);
+   if(lx*i.pointing[0]+ly*i.pointing[1]+lz*i.pointing[2]<i.fovCos)continue;
+  }
+  const gain=i.health/100*power,signal=sensorSignal(i.band,signature);
+  if(signal<=0)continue;
+  instruments.push(i);quality=Math.max(quality,gain*signal);ranging ||= i.ranging;
+  capacity+=Math.floor(i.capacity*gain);
+  angularError=Math.min(angularError,.0002/(i.magnification*Math.max(.05,gain)));
+ }
+ // Even a damaged receiver with less than one normal channel can follow the plume.
+ if(beacon&&quality>0)capacity=Math.max(1,capacity);
  return {instruments,quality,ranging,capacity,angularError};
 }

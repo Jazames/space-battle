@@ -26,3 +26,39 @@ test('isolated optical and infrared instruments acquire drive bearings with esti
 test('triangulation alone acquires a retarded railgun emission',()=>{const g=createGame(),own=g.ships[0],tr=g.tracks.player;for(const c of own.sensorSuite.clusters)for(const i of c.instruments)if(i.band!=='triangulation')i.health=0;tr.firm=false;tr.acquisitionEvidence=0;Object.assign(g.history[0].ships[1],{thrust:0,emittingUntil:-1,railgunEmittingUntil:1});g.time=.4;updateSensors(g,.4);assert.equal(tr.firm,true);assert.equal(tr.rangeKnown,true);assert.deepEqual(tr.evidence,['triangulation']);});
 test('chemical drive does not masquerade as a radio emission',()=>{for(const band of ['radio','microwave','triangulation'])assert.equal(sensorCoverage(ship(),[1000,0,0],{driveMode:'chemical',thrust:1,emitting:true}).instruments.some(i=>i.band===band),false);});
 test('unobserved continuing tracks grow uncertainty and active radar alone cannot sustain them',()=>{const g=createGame(),own=g.ships[0],tr=g.tracks.player;const before=tr.uncertainty;for(const c of own.sensorSuite.clusters)for(const i of c.instruments){i.pointing=[0,0,0];}g.time=.2;updateSensors(g,.2);assert.equal(tr.firm,true);assert.ok(tr.uncertainty>before);for(const c of own.sensorSuite.clusters)for(const i of c.instruments)if(i.band!=='radar')i.health=0;updateSensors(g,.1);assert.equal(tr.firm,false);});
+
+test('either side immediately tracks a received fusion burn beyond normal range and pointing limits',()=>{
+ const g=createGame(),distance=3e9;
+ for(const [i,s] of g.ships.entries()){
+  s.position=[7e6,0,i*distance];
+  Object.assign(g.history[0].ships[i],{position:[...s.position],driveMode:'fusion',thrust:.001});
+  Object.assign(g.tracks[s.id],{position:[7e6,0,(1-i)*distance],firm:false,acquisitionEvidence:0});
+  for(const c of s.sensorSuite.clusters)for(const instrument of c.instruments)instrument.health=0;
+  const radar=s.sensorSuite.clusters[0].instruments.find(i=>i.band==='radar');
+  Object.assign(radar,{health:1,pointing:[1,0,0],lastSample:10});
+  s.engines=s.weapons=0;
+ }
+ g.time=10;updateSensors(g,.001);
+ for(const tr of Object.values(g.tracks))assert.equal(tr.firm,false,'light still in transit');
+ g.time=10.01;updateSensors(g,.001);
+ for(const tr of Object.values(g.tracks)){
+  assert.equal(tr.firm,true);assert.equal(tr.rangeKnown,true);
+  assert.deepEqual(tr.evidence,['radar']);assert.equal(tr.thrust,.001);
+ }
+});
+test('fusion tracking needs a working receiver and ends with the received burn',()=>{
+ const g=createGame(),own=g.ships[0],tr=g.tracks.player,target=g.history[0].ships[1];
+ for(const c of own.sensorSuite.clusters)for(const i of c.instruments)i.health=0;
+ const receiver=own.sensorSuite.clusters[0].instruments.find(i=>i.band==='radio');
+ receiver.pointing=[0,0,0];g.time=.1;
+ Object.assign(target,{driveMode:'fusion',thrust:1});
+ updateSensors(g,.01);assert.equal(tr.firm,false);
+ receiver.health=100;
+ for(const [object,key,value] of [[own,'sensorBlackout',1],[own.damage,'powerAvailable',0],[own.damage.systems,'communications',0],[own,'hull',0]]){
+  const original=object[key];object[key]=value;
+  updateSensors(g,.01);assert.equal(tr.firm,false,key);object[key]=original;
+ }
+ updateSensors(g,.01);assert.equal(tr.firm,true);assert.equal(tr.rangeKnown,false);
+ target.thrust=0;updateSensors(g,.01);assert.equal(tr.firm,false);
+ target.thrust=1;target.driveMode='chemical';updateSensors(g,.01);assert.equal(tr.firm,false);
+});

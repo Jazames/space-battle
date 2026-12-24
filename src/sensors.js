@@ -1,6 +1,6 @@
 import {captureProjectiles} from './projectile-history.js';
 import {add,sub,scale,len} from './flight.js';
-import {sensorCoverage,sensorSummary,sensorOperatingQuality} from './sensor-suite.js';
+import {fusionBurn,sensorCoverage,sensorSummary,sensorOperatingQuality} from './sensor-suite.js';
 const C=299792458;
 const copy=x=>JSON.parse(JSON.stringify(x));
 // Store only the two observable combat conditions in the delayed history.
@@ -9,7 +9,7 @@ function combatCondition(ship,contact){
  const disabled=ship.weapons<=0||ship.engines<=0||ship.damage?.systems?.attitude<=0
   ||ship.damage?.powerAvailable<=10||ship.damage?.fusion?.state==='offline'&&!(ship.damage.chemical?.health>0&&ship.damage.chemical?.fuel>0);
  const blind=ship.sensorBlackout>0||ship.sensors<=0||
-  (!!contact?.position&&sensorCoverage(ship,contact.position,contact).capacity===0);
+  (!!contact?.position&&!contact.plumeVisible&&sensorCoverage(ship,contact.position,contact).capacity===0);
  return {disabled,blind};
 }
 export function recordHistory(g){
@@ -40,21 +40,24 @@ export function updateSensors(g,dt){
   // without waiting to reacquire a quiet wreck after the EMP reboot.
   const destruction=(g.effects||[]).find(e=>e.destroyedShip===target.id&&g.time-e.time<e.duration&&signalArrived(g.time,own.position,e)&&sensorCoverage(own,e.position,{explosion:true}).instruments.some(i=>i.band.startsWith('visible')||i.band.endsWith('-ir')||i.band==='x-ray'||i.band==='gamma'));
   if(destruction){tr.destroyed=true;tr.destroyedObservedAt=g.time;tr.hull=0;tr.thrust=0;continue;}
+  if(own.destroyed||own.hull<=0){tr.firm=false;tr.rangeKnown=false;tr.plumeVisible=false;continue;}
   const lightDelay=len(sub(tr.position,own.position))/C,seenTime=Math.min(g.time-lightDelay,g.history.at(-1).time),delay=g.time-seenTime,seen=observation(g,target.id,seenTime);
   const suiteSummary=sensorSummary(own);own.sensorSuite.capacity=suiteSummary.capacity;
   own.sensorSuite.spectralEvents=(g.effects||[]).filter(e=>signalArrived(g.time,own.position,e)).map(e=>({type:e.type,time:e.time,bands:sensorCoverage(own,e.position,{explosion:e.type==='nuclear',thrust:e.type==='core-ejection'?30:0,emitting:true}).instruments.map(i=>i.band)})).filter(e=>e.bands.length);
   const signature=seen?{thrust:seen.thrust,driveMode:seen.driveMode,heat:seen.heat,emitting:seen.emittingUntil>=seenTime,railgunEmitting:seen.railgunEmittingUntil>=seenTime}:{};
   const coverage=seen?sensorCoverage(own,seen.position,signature):null;
   const available=coverage?.quality>0&&coverage.capacity>0;
+  const plume=available&&fusionBurn(signature);
+  tr.plumeVisible=plume;
   const telescopeOperational=own.sensorSuite.clusters.some(c=>c.instruments.some(i=>!['radio','microwave','triangulation','radar','lidar'].includes(i.band)&&sensorOperatingQuality(own,i)>0));
   const continuing=tr.firm&&telescopeOperational;
   const distance=seen?len(sub(seen.position,own.position)):Infinity;
   const strength=signature.thrust>0?8:(signature.emitting||signature.railgunEmitting)?4:1+(signature.heat||0)/25;
   // A prior confirmed track supplies continuity, while reacquisition integrates actual received evidence.
   tr.acquisitionEvidence??=tr.firm?1:0;
-  tr.acquisitionEvidence=Math.max(0,Math.min(1,tr.acquisitionEvidence+(continuing?0:available?dt*coverage.quality*strength/(1+(distance/40000)**2):-dt*.8)));
+  tr.acquisitionEvidence=plume?1:Math.max(0,Math.min(1,tr.acquisitionEvidence+(continuing?0:available?dt*coverage.quality*strength/(1+(distance/40000)**2):-dt*.8)));
   const acquire=seen&&tr.acquisitionEvidence>=.6;
-  const ready=available&&coverage.instruments.some(i=>g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)));
+  const ready=plume||available&&coverage.instruments.some(i=>g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)));
   if(ready&&acquire){
    for(const i of coverage.instruments)if(g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)))i.lastSample=g.time;
    tr.bearing=sub(seen.position,own.position).map(v=>v/(len(sub(seen.position,own.position))||1));tr.rangeKnown=coverage.ranging;
