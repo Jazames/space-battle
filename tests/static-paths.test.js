@@ -62,12 +62,14 @@ test('Black Cat exports dark enamel and the cargo rig',async()=>{
  assert.ok(nodes.some(n=>n.name==='Travelling bridge'));
 });
 
-test('Sweaty has ore bunkers and an animated bow cutter',async()=>{
+test('Sweaty has ore bunkers and four animated grapple jaws',async()=>{
  const file=await readFile(shipModel('Sweaty').url);
  const {nodes,animations}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
  assert.ok(nodes.some(n=>n.name==='Ore bunkers'));
- assert.ok(animations.some(a=>a.channels.some(({target})=>
-  nodes[target.node].name==='Rotary cutter'&&target.path==='rotation')));
+ assert.ok(!nodes.some(n=>n.name?.startsWith('Rotary cutter')));
+ const rotating=new Set(animations.flatMap(a=>a.channels)
+  .filter(c=>c.target.path==='rotation').map(c=>nodes[c.target.node].name));
+ for(let i=1;i<=4;i++)assert.ok(rotating.has('Grapple jaw '+i));
 });
 
 test('Lonestar supplies its display rig and a single six-second preview',async()=>{
