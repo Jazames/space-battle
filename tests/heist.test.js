@@ -235,3 +235,30 @@ test('Act 1 needs both five minutes and clearance of the outer cordon',()=>{
  p.position=add(p.position,scale(p.forward,110000));
  advanceHeist(g);assert.equal(h.phase,'outage');
 });
+
+test('failure runs three seconds of effects and retries each encounter with original damage and ammo',()=>{
+ for(const [page,phase] of [['intro','chase'],['outage','fight'],['signal','ambush']]){
+  const g=page==='outage'?clearFleet():setup();
+  g.heist.phase=page;
+  const p=g.ships[0];
+  p.ammo.nuclear=2;p.hull=86;
+  step(g,.05,{player:{proceed:page}});
+  const t=g.time;
+  p.ammo.nuclear=0;
+  destroy(g,p,'enemy');step(g,.05);
+  assert.equal(g.heist.phase,'defeat');
+  for(let i=0;i<2;i++)step(g,1,{player:{proceed:'defeat'}});
+  assert.ok(snapshot(g).heist.failureAge>=2);
+  assert.ok(g.effects.some(e=>e.destroyedShip==='player'));
+  assert.equal(g.heist.phase,'defeat');
+  step(g,1);
+  assert.ok(snapshot(g).heist.failureAge>=3-1e-8);
+  step(g,.02,{player:{proceed:'defeat'}});
+  assert.equal(g.heist.phase,phase);
+  assert.ok(Math.abs(g.time-t)<.1);
+  assert.equal(g.ships[0].ammo.nuclear,2);
+  assert.equal(g.ships[0].hull,86);
+  assert.equal(g.ships[0].destroyed,false);
+  assert.ok(Object.values(g.heist.contacts).includes(g.tracks.player));
+ }
+});

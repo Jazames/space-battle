@@ -85,7 +85,7 @@ function tick(g,dt,inputs){
  const gravityStart=prepareGravity(gravityContext),gravityEnd=prepareGravity(gravityContext,dt);
  const old=Object.fromEntries(g.ships.map(s=>[s.id,[...s.position]]));
  for(const s of g.ships){
-  const active=s.hull>0&&(!!g.heist||!(g.tracks[s.id].destroyed||(g.tracks[s.id].firm&&g.tracks[s.id].hull<=0)));
+  const active=g.heist?.phase!=='defeat'&&s.hull>0&&(!!g.heist||!(g.tracks[s.id].destroyed||(g.tracks[s.id].firm&&g.tracks[s.id].hull<=0)));
   let c=active?(inputs[s.id]||g.commands[s.id]||{}):{throttle:0};
   if(g.heist&&active){
    if(s.id==='player')c=player;
@@ -185,7 +185,10 @@ function tick(g,dt,inputs){
   for(const ship of g.ships)observeRailgunAlerts(g,ship);
   if(g.heist)g.heist.sampleAt=g.time+.1;
  }
- if(g.heist)advanceHeist(g);
+ if(g.heist){
+  advanceHeist(g);
+  if(g.heist.phase==='defeat')g.heist.failedAt??=g.time;
+ }
  g.events=g.events.slice(-30);
 }
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
@@ -218,7 +221,7 @@ export function snapshot(g,viewer='player'){
  for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
  const knownDestroyed=tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,clock:h.clock,window:h.window,remainingKm:h.remainingKm,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,remainingKm:h.remainingKm,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 

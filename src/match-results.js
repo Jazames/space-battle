@@ -15,7 +15,7 @@ export function createMatchResults({retry,menu,now=()=>performance.now()}){
    endedAt=now();
   }
   // Victory already waited for confirmation. Preserve the loss animation.
-  if(s.status!=='victory'&&panel.hidden&&now()-endedAt<1500)return;
+  if(s.status!=='victory'&&panel.hidden&&now()-endedAt<3000)return;
   panel.hidden=false;panel.querySelector('h2').textContent={victory:'Victory',defeat:'Vessel lost',draw:'Mutual destruction'}[result.outcome]||'Match ended';
   panel.querySelector('[data-stats]').textContent=Math.floor(result.seconds/60)+'m '+Math.floor(result.seconds%60)+'s · '+result.shots+' railgun shots · '+Math.round(result.hull)+'% hull · '+result.survivors+'/'+result.crew+' crew surviving';
   panel.querySelector('[data-retry]').disabled=guest;panel.querySelector('[data-host]').textContent=guest?'The host can start a rematch.':'';

@@ -210,10 +210,24 @@ export function hunterCommand(g,s){
 }
 export function heistInput(g,input,dt){
  const h=g.heist,p=g.ships[0];
- if(h.phase==='intro'&&input.proceed==='intro')h.phase='chase';
- if(h.phase==='outage'&&input.proceed==='outage')regroup(g);
- if(h.phase==='signal'&&input.proceed==='signal')ambush(g);
- if(['intro','outage','signal','victory','defeat'].includes(h.phase))return null;
+ if(h.phase==='defeat'){
+  if(g.time-h.failedAt<3-1e-8)return {throttle:0};
+  if(input.proceed==='defeat'&&g.checkpoint){
+   const checkpoint=g.checkpoint;
+   for(const key of Object.keys(g))delete g[key];
+   Object.assign(g,structuredClone(checkpoint),{checkpoint});
+  }
+  return null;
+ }
+ if(['intro','outage','signal'].includes(h.phase)){
+  if(input.proceed!==h.phase)return null;
+  if(h.phase==='intro')h.phase='chase';
+  else if(h.phase==='outage')regroup(g);
+  else ambush(g);
+  // One worker-local snapshot per encounter, with shared track references intact.
+  g.checkpoint=structuredClone({...g,checkpoint:undefined});
+ }
+ if(h.phase==='victory')return null;
  if(h.phase==='escape'){
   flyClear(g,dt);
   return null;

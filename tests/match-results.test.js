@@ -5,7 +5,7 @@ test('result waits for explosion, supports rematch/menu and blocks guest retry',
  const {createMatchResults}=await import('../src/match-results.js');const nodes=new Map();const panel={hidden:true,setAttribute(){},querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}};
  const previous=globalThis.document;globalThis.document={createElement:()=>panel,body:{append(){}}};
  try{let t=0,retries=0,menus=0;const ui=createMatchResults({retry:()=>retries++,menu:()=>menus++,now:()=>t}),s={status:'defeat',time:40,own:{hull:0,crew:[]}};
- ui.update(s);assert.equal(panel.hidden,true);t=1600;ui.update(s,{guest:true});assert.equal(panel.hidden,false);assert.equal(nodes.get('[data-retry]').disabled,true);assert.equal(nodes.get('h2').textContent,'Vessel lost');
+ ui.update(s);assert.equal(panel.hidden,true);t=2999;ui.update(s);assert.equal(panel.hidden,true);t=3000;ui.update(s,{guest:true});assert.equal(panel.hidden,false);assert.equal(nodes.get('[data-retry]').disabled,true);assert.equal(nodes.get('h2').textContent,'Vessel lost');
  ui.update(s,{suppressed:true});assert.equal(panel.hidden,true);ui.update(s);assert.equal(nodes.get('[data-retry]').disabled,false);nodes.get('[data-retry]').onclick();nodes.get('[data-menu]').onclick();assert.equal(retries,1);assert.equal(menus,1);ui.reset();assert.equal(panel.hidden,true);
  }finally{globalThis.document=previous;}
 });

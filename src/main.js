@@ -63,11 +63,12 @@ const peerHandlers={onMessage(message){if(!message||typeof message!=='object')re
   }
   remoteInput={};paused=false;$('pause').textContent='Pause';} $('networkState').textContent=state.toUpperCase()+(detail?' · '+detail:'');$('mode').textContent=state==='connected'?role.toUpperCase()+' / LINK ACTIVE':role.toUpperCase();if(['closed','disconnected','error'].includes(state)&&role!=='local'){paused=true;remoteInput={};clearActions();}}};
 let peer=new PeerLink(peerHandlers);
-const simulation=new SimulationClient(result=>{if(role==='guest')return;lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
+const simulation=new SimulationClient(result=>{if(role==='guest')return;if(lastSnapshot?.heist?.phase==='defeat'&&result.own.heist?.phase!=='defeat')resetPilot(result.own.own.throttle);
+ lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
 function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,{...environmentOptions,models:selectedModels()});game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
 function shot(){return {size:$('size').value,dispersion,delay:Math.max(0,Math.min(10,Number($('delay').value)||0))};}
 function command(dt,s){
- if(s.heist&&['intro','outage','signal'].includes(s.heist.phase)){
+ if(s.heist&&['intro','outage','signal','defeat'].includes(s.heist.phase)){
   if(s.heist.phase!=='intro')throttle=0;
   return {...heistUI.command(),throttle};
  }
@@ -108,12 +109,13 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
   if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&peer.ready&&peer.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
   else if(simulation.worker){
    if(!stopped){accumulator=Math.min(.1,accumulator+dt);networkClock+=dt;
-    if(accumulator>=1/60&&!simulation.busy){const h=Math.floor((accumulator+1e-9)*60)/60,inputs=s.status==='active'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;const includeGuest=role==='host'&&peer.ready&&networkClock>=.05;
+    if(accumulator>=1/60&&!simulation.busy){const h=Math.floor((accumulator+1e-9)*60)/60,inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;const includeGuest=role==='host'&&peer.ready&&networkClock>=.05;
      if(simulation.advance(h,inputs,settings.difficulty,includeGuest)){accumulator-=h;if(includeGuest)networkClock=0;pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;delete remoteInput.repairCompartment;delete remoteInput.isolateCompartment;}
     }
    }
   }else{
-   if(!stopped){accumulator+=dt;const advancing=accumulator>=1/60;while(accumulator>=1/60){const inputs=s.status==='active'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;step(game,1/60,inputs);accumulator-=1/60;}if(advancing){pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;}}
+   if(!stopped){accumulator+=dt;const advancing=accumulator>=1/60;while(accumulator>=1/60){const inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;step(game,1/60,inputs);accumulator-=1/60;}if(advancing){pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;}}
+   if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
    lastSnapshot=snapshot(game);networkClock+=dt;if(role==='host'&&peer.ready&&networkClock>=.05){encoder.send(snapshot(game,'enemy'),(packet,encoded)=>peer.send(packet,encoded),matchId);networkClock=0;}
   }
   const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);cockpit.draw(current,now,shot());if(now>=nextHUDAt){updateHUD(current);nextHUDAt=now+100;}

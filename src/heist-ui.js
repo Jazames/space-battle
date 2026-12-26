@@ -32,13 +32,13 @@ export const chapters={
   title:'White Cat disabled',
   text:'The CHAMP missile hit White Cat directly. The drive, weapons and sensors are permanently offline.',
   orders:'Intercept a CHAMP with railgun fire to trigger its EMP before impact.',
-  action:'Try again'
+  action:'Retry encounter'
  },
  defeat:{
   title:'Escape failed',
   text:'White Cat can no longer make a clean getaway.',
   orders:'Keep the engine online and protect the optical and ranging instruments in every sector during the chase.',
-  action:'Try again'
+  action:'Retry encounter'
  }
 };
 
@@ -60,7 +60,7 @@ export function createHeistUI({retry,menu,cruise}){
  find('[data-menu]').onclick=menu;
  find('[data-cruise]').onclick=cruise;
  find('[data-next]').onclick=()=>{
-  if(phase==='victory'||phase==='defeat')retry();
+  if(phase==='victory')retry();
   else proceed=phase;
  };
  function reset(){
@@ -70,6 +70,11 @@ export function createHeistUI({retry,menu,cruise}){
  function update(h){
   if(!h){if(!root.hidden)reset();return;}
   root.hidden=false;
+  if(h.phase==='defeat'&&h.failureAge<3-1e-8){
+   ask.hidden=true;
+   find('.heist-orders').hidden=true;
+   return;
+  }
   if(h.phase==='signal'&&phase!=='signal'){
    cutAt??=performance.now();
    if(performance.now()-cutAt<1100){
