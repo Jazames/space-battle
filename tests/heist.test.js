@@ -345,3 +345,15 @@ test('Act 2 first salvo waits for actual fusion thrust, then fires at 20 seconds
  assert.equal(s.ammo.emp,7);
  assert.ok(Math.abs(g.projectiles.find(m=>m.kind==='missile').launchedAt-start-20)<1e-6);
 });
+
+test('fast coasting contacts stay steady between 10 Hz sensor samples',()=>{
+ const g=ambush(),p=g.ships[0],target=g.ships[1];
+ p.velocity=target.velocity=[23000,0,0];
+ step(g,.3,{player:{throttle:0}}); // acquire the new relative velocity
+ for(let i=0;i<25;i++){
+  step(g,1/60,{player:{throttle:0}});
+  const view=snapshot(g),track=view.contacts.find(c=>c.id===target.id);
+  assert.ok(len(sub(track.position,target.position))<5,'contact jumped between readings');
+  assert.equal(track.observationTime,g.heist.contacts[target.id].time);
+ }
+});

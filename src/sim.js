@@ -194,10 +194,10 @@ function tick(g,dt,inputs){
  g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:1,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
  const activeShots=new Set(g.projectiles.map(p=>p.shotId));for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
  recordHistory(g);
- if(!g.heist||g.time>=(g.heist.sampleAt??0)){
-  updateSensors(g,g.heist ? .1 : dt);
+ if(!g.heist||g.time+1e-9>=(g.heist.sampleAt??0)){
+  updateSensors(g,g.heist?.sampleAt?g.time-g.heist.lastSample:dt);
   for(const ship of g.ships)observeRailgunAlerts(g,ship);
-  if(g.heist)g.heist.sampleAt=g.time+.1;
+  if(g.heist){g.heist.lastSample=g.time;g.heist.sampleAt=g.time+.1;}
  }
  if(g.heist){
   advanceHeist(g);
@@ -210,7 +210,13 @@ export function snapshot(g,viewer='player'){
  const own=g.ships.find(s=>s.id===viewer)||g.ships[0],tr=g.tracks[own.id];
  const asContact=tr=>{
  const target=tr.id?tr:g.ships.find(s=>s!==own);
- return {id:target.id,model:target.model,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
+ // The 10 Hz track already includes light-delay compensation. Advance only
+ // from its last simulation update so ship and sight share a reference time.
+ const elapsed=g.heist?.sampleAt&&!tr.destroyed?g.time-g.heist.lastSample:0;
+ const a=tr.acceleration||[0,0,0];
+ const position=elapsed?add(tr.position,add(scale(tr.velocity,elapsed),scale(a,.5*elapsed*elapsed))):[...tr.position];
+ const velocity=elapsed?add(tr.velocity,scale(a,elapsed)):[...tr.velocity];
+ return {id:target.id,model:target.model,name:target.name,position,velocity,acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  };
  const contact=asContact(tr),contacts=g.heist?Object.values(g.heist.contacts).filter(t=>!t.hidden).map(asContact):[contact];
  const sensors=own.sensorBlackout<=0&&own.sensors>0;

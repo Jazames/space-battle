@@ -93,7 +93,8 @@ export function createGunneryHUD(canvas,renderer){
   }
   const flashes=[];
   for(const alert of (s.railgunAlerts||[]).slice(-96)){
-   const point=renderer.project(alert.position,own.position);if(!point.visible)continue;
+   const point=renderer.project(alert.position,own.position);
+   if(!point.visible||point.x<0||point.y<0||point.x>box.width||point.y>box.height)continue;
    flashes.push({alert,point});
    const age=Math.max(0,s.time-alert.observedAt);
    ctx.save();ctx.strokeStyle='#4baaff';ctx.fillStyle='#8bcaff';ctx.lineWidth=2;
