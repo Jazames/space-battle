@@ -74,7 +74,7 @@ function shot(range){
 }
 function command(dt,s){
  if(s.heist&&['intro','outage','signal','defeat'].includes(s.heist.phase)){
-  if(s.heist.phase!=='intro')throttle=0;
+  if(s.heist.phase!=='intro')throttle=s.heist.phase==='signal'?4/12:0;
   return {...heistUI.command(),throttle};
  }
  if(s.own.blackout>0)throttle=0;

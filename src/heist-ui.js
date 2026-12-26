@@ -20,11 +20,11 @@ export const chapters={
   text:'“Leela is right. Everyone has found us. And I mean everyone. The sky is full of fusion-drive tracks, burning bright, pumping out visible light, radio noise, neutron radiation, rapidly decaying neutrinos. And every single one of them is pointed at us. Straight at us.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 23',
   orders:"Hours into the coast, the Snark is inexplicably broadcasting through the White Cat's hull. Every ship is now aimed directly at your position, with a nearby cluster posing the most significant threat. Destroy the nearby cluster and use the EMP from a nuclear explosion to gain ground.",
-  action:'Engage Sweaty'
+  action:'Engage the mining torchship'
  },
  victory:{
   title:'Victory',
-  text:'Sweaty’s drive core goes up. For a few seconds the whole sky goes blind. Leela points White Cat at open sky and lights the drive. By the time the others find you again, the gap is widening.',
+  text:'The mining torchship’s drive core goes up. For a few seconds the whole sky goes blind. Leela points White Cat at open sky and lights the drive. By the time the others find you again, the gap is widening.',
   orders:'Read the rest of Theft of Fire by Devon Eriksen to find out what happens to Marcus, Miranda and Leela.',
   action:'Fly again'
  },
@@ -102,7 +102,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  find('span').textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy the mining torchship',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
  return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

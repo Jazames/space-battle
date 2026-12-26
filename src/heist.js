@@ -152,17 +152,23 @@ function ambush(g){
  advanceBattery(p,elapsed);
  p.cooldown=p.empCooldown=0;
  p.damage.heat=Math.max(0,p.damage.heat-elapsed*5*p.damage.systems.cooling*p.damage.coolant/10000);
- const flight=unit(p.velocity);
+ const flight=len(p.velocity)>1?unit(p.velocity):p.forward;
  const side=unit(cross(flight,Math.abs(flight[1])<.9?[0,1,0]:[1,0,0]));
+ // Leela has turned prograde and lit the drive before handing back the helm.
+ p.forward=flight;p.up=unit(cross(side,flight));
+ p.angularVelocity=[0,0,0];p.angularMomentum=[0,0,0];
+ p.driveMode='fusion';p.throttle=4/12;
+ p.thrust=p.engineThrust=4*G;p.properAcceleration=scale(flight,p.thrust);
+ p.acceleration=add(p.gravity||[0,0,0],p.properAcceleration);
  g.ships=[p,...h.reserve];delete h.reserve;
  for(const [i,s] of g.ships.slice(1).entries()){
-  const direction=i===0?aftEscape(p,()=>.5):unit(add(scale(flight,.4),rotate(side,flight,i*2*Math.PI/3)));
+  const direction=i===0?aftEscape(p,()=>.5):unit(add(scale(flight,-.4),rotate(side,flight,i*2*Math.PI/3)));
   s.position=add(p.position,scale(direction,i===0?35000:60000+12000*i));
   s.velocity=sub(p.velocity,scale(direction,250+i*100));
   initializeFlight(s,scale(direction,-1));
   s.nextVolley=g.time+elapsed+6+i*3;
  }
- const boss=g.ships[1];boss.name='Sweaty';
+ const boss=g.ships[1];boss.name='Mining torchship';
  h.phase='ambush';h.clock=0;h.sweaty=boss.id;h.launcher=null;
  resetEncounter(g,elapsed);
  refreshSnark(g);
@@ -287,6 +293,7 @@ export function heistInput(g,input,dt){
   flyClear(g,dt);
   return null;
  }
+ if(h.phase==='ambush'&&input.proceed==='signal')input={...input,throttle:4/12,driveMode:'fusion'};
  const chosen=h.contacts[input.targetId];
  if(chosen&&!chosen.hidden&&!chosen.destroyed)g.tracks.player=chosen;
  if(g.tracks.player.destroyed)g.tracks.player=Object.values(h.contacts).find(t=>!t.hidden&&!t.destroyed)??g.tracks.player;
@@ -387,7 +394,7 @@ export function advanceHeist(g){
 }
 
 
-// Sweaty's destruction ends combat. Leela turns out of the formation and
+// The mining torchship's destruction ends combat. Leela turns out of the formation and
 // spends the short concealment from the core flash building outward speed.
 function flyClear(g,dt){
  const p=g.ships[0],h=g.heist;

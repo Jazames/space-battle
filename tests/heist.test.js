@@ -64,10 +64,15 @@ function ambush(){
  step(g,.1,{player:{proceed:'signal'}});
  return g;
 }
-test('the Snark exposes coasting White Cat to a fresh group with one Sweaty',()=>{
+test('Act 3 opens at 4 g away from the group under Snark tracking',()=>{
  const g=ambush(),p=g.ships[0];
  assert.equal(g.heist.phase,'ambush');
  assert.equal(g.ships.length,5);
+ assert.equal(p.driveMode,'fusion');
+ assert.ok(Math.abs(p.engineThrust-4*G)<1e-6);
+ assert.ok(g.ships.slice(1).every(s=>dot(sub(p.position,s.position),p.properAcceleration)>0));
+ assert.equal(g.checkpoint.ships[0].throttle,4/12);
+ assert.equal(snapshot(g).contacts[0].name,'Mining torchship');
  assert.equal(g.ships.filter(s=>s.model==='Sweaty').length,1);
  assert.equal(p.ammo.nuclear,1);assert.equal(p.hull,85);
  assert.ok(g.time>600&&len(p.position)>4.8e6);
