@@ -1,3 +1,4 @@
+import {playerDispersion,formatDispersion,RAILGUN_SPEED} from '../src/ballistics.js';
 import {railgunStatus} from '../src/railgun.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,3 +40,13 @@ test('healthy hardware reports the actual overheat, power and crew firing blocke
 test('dense fragmentation retains enough capacity for successive volleys',()=>{const s=createGame().ships[0];assert.equal(railgunStatus(s,{projectileCount:1920}).ready,true);assert.equal(railgunStatus(s,{projectileCount:9000}).ready,true);assert.equal(railgunStatus(s,{projectileCount:32000}).ready,true);assert.equal(railgunStatus(s,{projectileCount:32768}).reason,'capacity');});
 
 test('delayed rounds reserve their full fragment load',async()=>{const {projectileLoad}=await import('../src/ballistics.js');assert.equal(projectileLoad([{kind:'round',fragmentCount:1536},{kind:'round',fragmentCount:512},{kind:'fragment'},{kind:'missile'}]),2050);});
+
+test('minimum player footprint follows shot travel after breakup at all long ranges',()=>{
+ for(const range of [10000,500000,3247260,6000000]){
+  const delay=.2,angle=playerDispersion(0,range,delay);
+  assert.ok(Math.abs(2*(range-delay*RAILGUN_SPEED)*Math.tan(angle)-100)<1e-8);
+  assert.ok(parseFloat(formatDispersion(angle))>0);
+  assert.equal(playerDispersion(.008,range,delay),.008);
+ }
+ assert.equal(playerDispersion(0,1000,1),.12);
+});

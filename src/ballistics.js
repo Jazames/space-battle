@@ -1,5 +1,15 @@
 export const RAILGUN_SPEED=8000;
 
+// The HUD reports diameter. Only the post-breakup flight spreads fragments.
+export function playerDispersion(requested,range,delay){
+ const travel=Math.max(0,range-RAILGUN_SPEED*delay);
+ return Math.min(.12,Math.max(requested,Math.atan2(50,travel)));
+}
+export function formatDispersion(angle){
+ const mrad=angle*1000;
+ return (mrad<1?Number(mrad.toPrecision(3)):mrad.toFixed(1))+' mrad';
+}
+
 export const FRAGMENT_COUNTS=Object.freeze({fine:1536,medium:512,large:30});
 export const MAX_ACTIVE_PROJECTILES=32768;
 
