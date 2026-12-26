@@ -12,7 +12,7 @@ export const chapters={
   title:'Drive failure',
   text:'“That, in other words, is when the damn engine cuts out. At first I don’t even register that this is a bad thing. I’m in the zone, thinking I’m invincible, thinking I’m god, so full of myself I’d be laughing out loud if only the crushing weight on my chest would let me, and then, suddenly, that crushing weight is just... gone.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
-  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. Dodge their railguns and watch for CHAMP missiles. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
+  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. Dodge their railguns. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
   action:'Resume after six minutes'
  },
  victory:{
@@ -20,6 +20,12 @@ export const chapters={
   text:'Leela cuts the drive. The last glow of the plume fades before the pursuers get their eyes back. Somewhere in the dark, White Cat is still moving.',
   orders:'Read the rest of Theft of Fire by Devon Eriksen to find out what happens to Marcus, Miranda and Leela.',
   action:'Fly again'
+ },
+ disabled:{
+  title:'White Cat disabled',
+  text:'The CHAMP missile hit White Cat directly. The drive, weapons and sensors are permanently offline.',
+  orders:'Intercept a CHAMP with railgun fire to trigger its EMP before impact.',
+  action:'Try again'
  },
  defeat:{
   title:'Escape failed',
@@ -68,7 +74,7 @@ export function createHeistUI({retry,menu,cruise}){
   }
   if(phase!==h.phase){
    phase=h.phase;proceed=null;leela=false;
-   const page=chapters[phase],scene=phase==='spin'||phase==='burn';
+   const page=chapters[h.champHit?'disabled':phase],scene=phase==='spin'||phase==='burn';
    document.body.classList.toggle('heist-camera',scene);
    find('.heist-page').hidden=!page;
    find('.heist-orders').hidden=!!page;

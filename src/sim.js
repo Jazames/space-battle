@@ -155,15 +155,18 @@ function tick(g,dt,inputs){
    if(missile.kind!=='missile'){removed.add(missile.id);continue;}
   }
   g.events.push({time:g.time,type:'missile-intercepted',owner:defender?.id??round.owner,position:[...missile.position]});
- if(missile.payload==='conventional'){removed.add(missile.id);blast(g,missile.position,'conventional',missile.owner);}else{missile.kind='missile-debris';missile.burning=false;missile.lock=false;missile.burnRemaining=0;missile.guidance='disabled';}}
+  const champ=g.heist&&missile.payload==='emp'&&missile.owner!=='player';
+  if(missile.payload==='conventional'||champ){
+   removed.add(missile.id);
+   blast(g,missile.position,missile.payload,missile.owner);
+  }else{
+   missile.kind='missile-debris';missile.burning=false;missile.lock=false;missile.burnRemaining=0;missile.guidance='disabled';
+  }
+ }
  for(const p of g.projectiles){if(removed.has(p.id))continue;const before=projectileStarts.get(p.id)||p.position;
   let hit=false;
   for(const target of g.ships){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(target.id))continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
   if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
-  // CHAMP bursts on approach. A round that disarms it first still wins.
-  if(g.heist&&p.kind==='missile'&&p.payload==='emp'&&p.owner!=='player'&&len(sub(p.position,g.ships[0].position))<15000){
-   blast(g,p.position,'emp',p.owner,p);continue;
-  }
   if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?180:(p.lifetime||35)))continue;
   if(p.kind==='round'&&p.age>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
  }
@@ -215,7 +218,7 @@ export function snapshot(g,viewer='player'){
  for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
  const knownDestroyed=tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,clock:h.clock,window:h.window,sweaty:h.sweaty}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,clock:h.clock,window:h.window,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 

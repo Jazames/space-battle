@@ -1,3 +1,4 @@
+import {createMissile} from '../src/missiles.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
@@ -81,4 +82,51 @@ test('a CHAMP salvo opens one ten-second decision window and late requests do no
  heistInput(g,{leela:true},1/60);
  assert.equal(h.phase,'fight');
  pulse();assert.equal(h.window,10);
+});
+
+function incomingChamp(){
+ const g=setup(),[p,hunter]=g.ships;
+ Object.assign(g.heist,{phase:'fight',nextSalvo:100,lastBlast:0});
+ const missile=createMissile(g,hunter,'emp',[0,0,1]);
+ missile.burnRemaining=0;
+ missile.position=add(p.position,[0,1000,1000]);
+ missile.velocity=[...p.velocity];
+ g.projectiles.push(missile);
+ return {g,p,missile};
+}
+
+test('a nearby CHAMP stays live until shot down and pulses at interception',()=>{
+ const {g,p,missile}=incomingChamp();
+ step(g,.01);
+ assert.ok(g.projectiles.includes(missile));
+ assert.equal(p.sensorBlackout,0);
+ assert.equal(g.heist.window,0);
+ g.projectiles.push({id:g.nextId++,kind:'fragment',owner:p.id,size:'fine',age:0,
+  position:add(missile.position,[-20,0,0]),velocity:add(missile.velocity,[4000,0,0]),radius:0});
+ step(g,.01);
+ assert.ok(!g.projectiles.includes(missile));
+ const pulses=g.effects.filter(e=>e.type==='emp');
+ assert.equal(pulses.length,1);
+ assert.deepEqual(pulses[0].position,missile.position);
+ assert.ok(p.sensorBlackout>0);
+ assert.equal(g.heist.window,10);
+ assert.equal(snapshot(g).status,'active');
+ step(g,.01,{player:{leela:true}});
+ assert.equal(g.heist.phase,'spin');
+});
+
+test('direct CHAMP impact permanently disables the player even during an escape window',()=>{
+ const {g,p,missile}=incomingChamp();
+ missile.position=add(p.position,scale(p.forward,120));
+ missile.velocity=sub(p.velocity,scale(p.forward,8000));
+ g.heist.window=5;
+ step(g,.01);
+ const s=snapshot(g);
+ assert.equal(s.status,'defeat');
+ assert.equal(s.heist.champHit,true);
+ assert.equal(s.heist.window,0);
+ assert.ok(!p.destroyed);
+ for(let i=0;i<12;i++)step(g,1,{player:{leela:true,throttle:1,fire:true}});
+ assert.equal(g.heist.phase,'defeat');
+ assert.deepEqual([p.engines,p.weapons,p.sensors,p.thrust,p.damage.powerAvailable],[0,0,0,0,0]);
 });

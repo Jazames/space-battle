@@ -37,7 +37,9 @@ export function penetrate(g,p,s,before,oldPosition){
  // sensors, gun and thrusters. Do this before fragment-only equipment handling.
  if(p.kind==='missile'){
   const intervals=[hit?.interval,gunHit,...(s.rcs?.thrusters||[]).map(t=>sphereInterval(start,end,t.position,1.2)),...(s.sensorSuite?.clusters||[]).map(c=>sphereInterval(start,end,c.position,4))].filter(Boolean);
-  if(!intervals.length)return false;const t=Math.min(...intervals.map(h=>h[0])),point=add(start,scale(sub(end,start),t));blast(g,toWorld(s,point),p.payload,p.owner,p);return true;
+  if(!intervals.length)return false;
+  if(g.heist&&s.id==='player'&&p.payload==='emp'&&p.owner!=='player')g.heist.champHit=true;
+  const t=Math.min(...intervals.map(h=>h[0])),point=add(start,scale(sub(end,start),t));blast(g,toWorld(s,point),p.payload,p.owner,p);return true;
  }
  const jets=(s.rcs?.thrusters||[]).map(t=>({t,h:sphereInterval(start,end,t.position,1.2)})).filter(x=>x.h&&(!hit||x.h[0]<=hit.interval[0])).sort((a,b)=>a.h[0]-b.h[0]);
  if(jets.length){damageThruster(s,jets[0].t.id,rawEnergy*35);impact(g,s,jets[0].t.position,3,p.owner);if(p.size==='fine'||!hit)return true;}

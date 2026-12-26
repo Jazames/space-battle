@@ -142,6 +142,13 @@ export function heistInput(g,input,dt){
 }
 export function advanceHeist(g){
  const h=g.heist,p=g.ships[0];
+ // Physical CHAMP contact overrides even an open escape window.
+ if(h.champHit){
+  h.phase='defeat';h.window=0;
+  p.throttle=p.engineThrust=p.thrust=p.engines=p.weapons=p.sensors=0;
+  p.properAcceleration=[0,0,0];p.damage.powerAvailable=0;
+  return;
+ }
  if(p.destroyed||p.crew[0].health<=0||p.engines<=0||p.damage.fusion.state!=='online'){h.phase='defeat';return;}
  if(h.phase==='chase'){
   const outward=dot(p.position,p.velocity)>0&&dot(p.velocity,p.velocity)>2*g.environment.mu/len(p.position);
