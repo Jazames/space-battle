@@ -327,3 +327,21 @@ test('Act 1 hunters respond to player fire across the fleet, including untargete
  assert.ok(!hunterCommand(g,group[0]).evading);
  assert.ok(hunterCommand(g,group[0]).closePass);
 });
+
+test('Act 2 first salvo waits for actual fusion thrust, then fires at 20 seconds even outside 500 km',()=>{
+ const g=clearFleet(),[p,s]=g.ships;
+ g.ships=[p,s];s.behindSedna=false;
+ g.heist.phase='fight';g.heist.launcher=s.id;g.heist.nextSalvo=null;g.heist.openingSalvo=true;
+ s.position=add(p.position,scale(p.forward,800000));s.velocity=[...p.velocity];
+ Object.assign(g.tracks[s.id],{position:p.position,velocity:p.velocity,firm:true});
+ for(let i=0;i<22;i++)step(g,1,{player:{throttle:0}});
+ assert.equal(g.heist.nextSalvo,null);assert.equal(s.ammo.emp,8);
+ const start=g.time;
+ step(g,1,{player:{throttle:4/12}});
+ assert.ok(Math.abs(g.heist.nextSalvo-start-20)<1e-6);
+ for(let i=0;i<18;i++)step(g,1,{player:{throttle:0}});
+ assert.equal(s.ammo.emp,8);
+ step(g,1,{player:{throttle:4/12}});
+ assert.equal(s.ammo.emp,7);
+ assert.ok(Math.abs(g.projectiles.find(m=>m.kind==='missile').launchedAt-start-20)<1e-6);
+});

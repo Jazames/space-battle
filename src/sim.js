@@ -91,7 +91,8 @@ function tick(g,dt,inputs){
   if(g.heist&&active){
    if(s.id==='player')c=player;
    else{
-    if(!s.orders||g.time>=s.decideAt){
+    const salvoDue=s.id===g.heist.launcher&&g.heist.nextSalvo!=null&&g.time+1e-8>=g.heist.nextSalvo&&s.missileCooldown<=0;
+    if(!s.orders||g.time>=s.decideAt||salvoDue){
      s.orders=hunterCommand(g,s);
      s.decideAt=g.time+(s.orders.closePass?0:.15);
     }
@@ -114,6 +115,9 @@ function tick(g,dt,inputs){
   if(s.driveMode==='chemical'&&s.thrust>0&&s.damage.fusion.state!=='ejecting')s.damage.chemical.fuel=Math.max(0,s.damage.chemical.fuel-s.throttle*.02*dt);
   updateSystems(s,dt,c);
   if(s.engineThrust>0)s.emittingUntil=g.time+5;
+  if(g.heist?.phase==='fight'&&s.id==='player'&&g.heist.nextSalvo==null&&s.driveMode==='fusion'&&s.engineThrust>0){
+   g.heist.nextSalvo=g.time-dt+20;
+  }
   if(active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
    launchMissile(g,s,c,s.gunDirection);
    // During a fast flyby the previous frame's aim is already stale.

@@ -128,7 +128,7 @@ function regroup(g){
  resetEncounter(g,coast);
  const near=hunters.filter(s=>!s.destroyed&&s.weapons>0&&s.ammo.emp>0).sort((a,b)=>distance(a,p)-distance(b,p));
  h.launcher=(near.find(s=>s.model==='Lonestar'&&distance(s,p)<500000)??near[0])?.id;
- h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=g.time+5;h.remaining=0;
+ h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=null;h.openingSalvo=true;h.remaining=0;
 }
 function resetEncounter(g,elapsed){
  g.time+=elapsed;
@@ -254,9 +254,10 @@ export function hunterCommand(g,s){
   c.fire=c.fire&&range<(ambush?Infinity:returnRange)&&g.time>=(s.nextVolley??0);
   if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
-  if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
+  if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&h.nextSalvo!=null&&g.time+1e-8>=h.nextSalvo&&(h.openingSalvo||range<500000)){
    if(!h.remaining)h.remaining=3;
    c.launch=true;c.missile='emp';h.nextSalvo=g.time+(--h.remaining?2:45);
+   if(!h.remaining)h.openingSalvo=false;
   }
  }
  if(!tr.firm)c.fire=c.launch=false;
