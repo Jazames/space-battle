@@ -260,7 +260,8 @@ test('failure runs three seconds of effects and retries each encounter with orig
   assert.equal(g.heist.phase,'defeat');
   step(g,1);
   assert.ok(snapshot(g).heist.failureAge>=3-1e-8);
-  step(g,.02,{player:{proceed:'defeat'}});
+  step(g,.05,{player:{proceed:'defeat',throttle:0}});
+  if(phase==='ambush')assert.equal(g.ships[0].throttle,4/12);
   assert.equal(g.heist.phase,phase);
   assert.ok(Math.abs(g.time-t)<.1);
   assert.equal(g.ships[0].ammo.nuclear,2);

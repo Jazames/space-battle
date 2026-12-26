@@ -280,6 +280,9 @@ export function heistInput(g,input,dt){
   }
   return null;
  }
+ // A worker batch can contain more ticks after restoration. Ignore the
+ // old failure screen's zero-throttle command until the next live input.
+ if(input.proceed==='defeat')return null;
  if(['intro','outage','signal'].includes(h.phase)){
   if(input.proceed!==h.phase)return null;
   if(h.phase==='intro')h.phase='chase';
