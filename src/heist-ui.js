@@ -102,7 +102,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:h.remainingKm?'Act 1 · '+h.remainingKm.toLocaleString()+' km to clear':'Act 1 · Escape interception',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  find('span').textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
  return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

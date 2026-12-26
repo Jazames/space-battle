@@ -214,6 +214,7 @@ test('escape depends on intercept reach, even with a ship ahead of White Cat',()
  s.position=add(p.position,scale(p.forward,150000));
  assert.equal(canIntercept(p,s),true);
  advanceHeist(g);assert.equal(g.heist.phase,'chase');
+ assert.equal(g.heist.escapeGoal,'Evade interception');
  s.position=add(s.position,scale(p.up,200000));
  assert.ok(dot(sub(s.position,p.position),p.velocity)>0);
  assert.equal(canIntercept(p,s),false);
@@ -227,12 +228,12 @@ test('a bound orbit does not win even if no pursuer can intercept',()=>{
  assert.equal(g.heist.phase,'chase');
 });
 
-test('Act 1 needs both five minutes and clearance of the outer cordon',()=>{
+test('Act 1 accepts escape at 4,766 km after five minutes if the swarm is falling behind',()=>{
  const g=clearFleet(),h=g.heist,p=g.ships[0];
  h.clock=299.99;advanceHeist(g);assert.equal(h.phase,'chase');
- h.clock=600;p.position=sub(p.position,scale(p.forward,110000));
- advanceHeist(g);assert.equal(h.phase,'chase');
- p.position=add(p.position,scale(p.forward,110000));
+ assert.match(snapshot(g).heist.escapeGoal,/1 s$/);
+ for(const ship of g.ships)ship.position=sub(ship.position,scale(p.forward,1334000));
+ h.clock=300;
  advanceHeist(g);assert.equal(h.phase,'outage');
 });
 

@@ -80,7 +80,7 @@ function acquire(g){
 }
 export function startHeist(g){
  const [p,...ships]=g.ships;
- g.heist={phase:'intro',clock:0,window:0,origin:[...p.position]};
+ g.heist={phase:'intro',clock:0,window:0};
  p.crew=[p.crew[0],p.crew[3]];
  for(const m of p.crew)m.toleranceG=pilotLimit;
  initializeFlight(p,p.velocity);
@@ -335,11 +335,14 @@ export function advanceHeist(g){
   const sternChase=hunters.every(s=>s.destroyed||(
    dot(sub(p.position,s.position),p.velocity)>0&&
    dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0));
-  h.remainingKm=Math.max(0,Math.ceil((perimeter-distance(p,{position:h.origin}))/1000));
-  const clear=outward&&h.clock>=minimumChase&&h.remainingKm===0&&(sternChase||!hunters.some(s=>canIntercept(p,s)));
+  // The perimeter sets starting positions, not a finish line.
+  const wait=Math.ceil(minimumChase-h.clock);
+  h.escapeGoal=!outward?'Break orbit':wait>0?'Hold escape course · '+wait+' s':
+   !sternChase&&hunters.some(s=>canIntercept(p,s))?'Evade interception':
+   p.sensorBlackout?'Wait for sensors':null;
   h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
   if(!h.intact)h.phase='defeat';
-  else if(clear&&!p.sensorBlackout){
+  else if(!h.escapeGoal){
    h.phase='outage';p.throttle=p.thrust=p.engineThrust=0;p.properAcceleration=[0,0,0];
   }
  }
