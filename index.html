@@ -8,7 +8,11 @@
 <footer><button id="health" class="ship-status"><div id="shipModelStatus">Loading White Cat…</div><div id="ownStats"></div><div id="locationSummary"></div></button><button id="crewButton" title="Crew strain and vitals"></button></footer>
 <dialog id="crewDetails"><button class="close">×</button><section class="crew-panel" aria-label="Crew vitals"><div class="eyebrow">CREW VITALS</div><div id="crewVitals"></div><div class="crew-note">Flash = high strain · X cuts the drive</div></section></dialog>
 
-<div id="missileWarning" hidden role="alert" aria-live="assertive"></div><div id="toast" role="status"></div><div id="blackout">PILOT BLACKOUT<small>DRIVE AUTOMATICALLY CUT · RECOVERY REQUIRES SAFE ACCELERATION</small></div>
+<div id="attackFrame" aria-hidden="true"></div>
+<div id="attackAlerts" aria-live="assertive">
+ <button id="missileWarning" type="button" hidden title="Focus combat view on the nearest detected missile">ALERT: INCOMING MISSILE</button>
+ <div id="railgunWarning" hidden>RAILGUN FIRE DETECTED</div>
+</div><div id="toast" role="status"></div><div id="blackout">PILOT BLACKOUT<small>DRIVE AUTOMATICALLY CUT · RECOVERY REQUIRES SAFE ACCELERATION</small></div>
 
 
 

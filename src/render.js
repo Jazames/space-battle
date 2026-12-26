@@ -171,10 +171,17 @@ export function createRenderer(canvas,settings){
   }
   if(canvas.clientWidth)scene.render();
  }
- function focus(position){
+ function focus(position,aboveShip=false){
   if(!last)return;
   const delta=new B.Vector3(...position).subtract(new B.Vector3(...last.own.position));
+  if(!delta.lengthSquared())return;
+  camera.inertialAlphaOffset=camera.inertialBetaOffset=0;
   camera.setPosition(camera.target.subtract(delta.normalize().scale(camera.radius)));
+  if(aboveShip){
+   // Pitch the view just below the track so the hull cannot mask it.
+   camera.radius=Math.max(550,camera.radius);
+   camera.beta=Math.max(.01,camera.beta-.14);
+  }
  }
  function cameraAxes(){const forward=camera.getForwardRay().direction.normalize(),right=B.Vector3.Cross(forward,camera.upVector).normalize(),up=B.Vector3.Cross(right,forward).normalize();return {forward:forward.asArray(),right:right.asArray(),up:up.asArray()};}
  function aimDirection(x,y,range){const box=canvas.getBoundingClientRect();if(!box.width)return last?.own.gunDirection||[1,0,0];const ray=scene.createPickingRay(x*engine.getRenderWidth()/box.width,y*engine.getRenderHeight()/box.height,B.Matrix.Identity(),camera);const muzzle=last?new B.Vector3(...muzzlePosition(last.own).map((v,i)=>v-last.own.position[i])):B.Vector3.Zero();return ray.origin.add(ray.direction.scale(range)).subtract(muzzle).normalize().asArray();}

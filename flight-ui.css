@@ -15,4 +15,15 @@
 
 #weaponStatus[data-heat-state="red"]{color:#ff735f}
 
-#missileWarning{position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:8;padding:10px 18px;border:2px solid #55baff;background:#062544ed;color:#bcecff;font:bold 14px system-ui;letter-spacing:1px;pointer-events:none;box-shadow:0 0 18px #168bff88;animation:missile-warning .7s infinite alternate}#missileWarning[hidden]{display:none}@keyframes missile-warning{to{border-color:#d3f0ff;box-shadow:0 0 26px #168bffcc}}@media(prefers-reduced-motion:reduce){#missileWarning{animation:none}}
+#attackFrame{position:fixed;inset:0;pointer-events:none;z-index:14}
+#attackFrame.missile,#attackFrame.rail{box-shadow:inset 0 0 0 4px currentColor,inset 0 0 32px currentColor;animation:attack-pulse .45s ease-in-out alternate infinite}
+#attackFrame.missile{color:#ff3039}
+#attackFrame.rail{color:#ffda37;animation-duration:.32s}
+@keyframes attack-pulse{to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){#attackFrame.missile,#attackFrame.rail{animation:none}}
+#attackAlerts{position:fixed;top:7px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:6px;z-index:15;pointer-events:none}
+#attackAlerts>*{font:800 14px system-ui;letter-spacing:1px;white-space:nowrap;padding:7px 18px;border:1px solid;border-radius:4px}
+#attackAlerts [hidden],.in-menu #attackFrame,.in-menu #attackAlerts{display:none}
+#missileWarning{color:#fff;background:#ad101e;box-shadow:0 0 18px #f3294266;pointer-events:auto;cursor:pointer}
+#missileWarning:hover,#missileWarning:focus-visible{background:#df182a}
+#railgunWarning{background:#281e05;color:#ffda37}

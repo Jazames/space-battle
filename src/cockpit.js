@@ -1,6 +1,7 @@
 import {createMap,surface} from './orbit-map.js';
 import {sensorOperatingQuality} from './sensor-suite.js';
-import {cross,unit,sub,dot,len} from './flight.js';
+import {firstThreat,missileTracks} from './attack-alerts.js';
+import {cross,unit,sub,dot,len,add,scale} from './flight.js';
 
 const $=id=>document.getElementById(id);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -72,9 +73,17 @@ export function createCockpit(renderer,hud,settings){
  const bridge=$('bridge'),divider=$('divider'),pilot=$('pilotFeed'),combat=$('space');
  let current,zoom=1,nextPilot=0,nextVitals=0;
  function focus(id){
-  const target=current?.contacts?.find(c=>c.id===id);
-  if(target){renderer.focus(target.position);if(bridge.dataset.full==='F3')toggle('F2');}
+  const target=current?.contacts?.find(c=>c.id===id)||current&&missileTracks(current).find(c=>c.id===id);
+  if(target){renderer.focus(target.position,target.kind==='missile');if(bridge.dataset.full==='F3')toggle('F2');}
  }
+ $('missileWarning').onclick=()=>{
+  const threat=current&&firstThreat(current);
+  if(!threat)return;
+  if(bridge.dataset.full&&bridge.dataset.full!=='F2')toggle('F2');
+  hud.select(threat.position?threat.id:null);
+  renderer.focus(threat.position||add(current.own.position,scale(threat.bearing,1e6)),true);
+  $('missileWarning').blur();
+ };
  const map=createMap($('mapFeed'),hud,focus,settings);
  combat.ondblclick=()=>focus(hud.selected);
  pilot.oncontextmenu=e=>e.preventDefault();
@@ -109,7 +118,7 @@ export function createCockpit(renderer,hud,settings){
    focus(s.heist.sweaty);
   }
   if(['spin','burn','escape'].includes(s.heist?.phase)){renderer.drawViews(null,zoom);return;}
-  if(hud.selected!=null&&!s.contacts?.some(c=>c.id===hud.selected&&!c.destroyed))hud.select(null);
+  if(hud.selected!=null&&!s.contacts?.some(c=>c.id===hud.selected&&!c.destroyed)&&!missileTracks(s).some(p=>p.id===hud.selected))hud.select(null);
   const redraw=pilot.clientWidth&&now>=nextPilot,quality=pilotQuality(s.own);
   const surfaceInfo=redraw?surface(pilot):null;
   renderer.drawViews(redraw&&quality?pilot:null,zoom);

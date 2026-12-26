@@ -1,3 +1,4 @@
+import {missileTracks} from './attack-alerts.js';
 import {drawFlightMarkers} from './flight-markers.js';
 import {RAILGUN_SPEED} from './ballistics.js';
 import {muzzlePosition} from './ship-geometry.js';
@@ -42,10 +43,15 @@ export function createGunneryHUD(canvas,renderer){
  const samples=Array.from({length:36},()=>({a:Math.random()*Math.PI*2,r:Math.sqrt(Math.random())}));
  const ctx=canvas.getContext('2d');let pointer={x:0,y:0},previousWidth=0,previousHeight=0,active=null,lockedId=null,leaders=[];
  function setPointer(x,y){pointer={x,y};}
- function targetFor(s){const contacts=(s.contacts||[s.contact]).filter(c=>!c.destroyed);let best=null,bestDistance=Infinity;for(const c of contacts){const p=renderer.project(c.position,s.own.position);if(p.visible){const d=Math.hypot(p.x-pointer.x,p.y-pointer.y);if(d<bestDistance){best=c;bestDistance=d;}}}return best||contacts[0];}
+ let previous,targets;
+ function tracks(s){
+  if(s!==previous){previous=s;targets=[...(s.contacts||[s.contact]),...missileTracks(s)];}
+  return targets;
+ }
+ function targetFor(s){const contacts=tracks(s).filter(c=>!c.destroyed);let best=null,bestDistance=Infinity;for(const c of contacts){const p=renderer.project(c.position,s.own.position);if(p.visible){const d=Math.hypot(p.x-pointer.x,p.y-pointer.y);if(d<bestDistance){best=c;bestDistance=d;}}}return best||contacts[0];}
  function reset(){lockedId=null;leaders=[];intercepts.reset();}
  function click(x,y){const hit=leaders.filter(p=>Math.hypot(x-p.x,y-p.y)<=18).sort((a,b)=>Math.hypot(x-a.x,y-a.y)-Math.hypot(x-b.x,y-b.y))[0];lockedId=hit?.id??null;return lockedId;}
- function aim(s){active=(s.contacts||[s.contact]).find(c=>c.id===lockedId&&!c.destroyed)||targetFor(s);const lead=active?intercepts.solve(s,active):null,range=lead?.reachable?lead.distance:active?len(sub(active.position,s.own.position)):10000;const locked=active?.id===lockedId&&lead?.reachable;return {direction:locked?lead.direction:renderer.aimDirection(pointer.x,pointer.y,range),target:active,range,locked};}
+ function aim(s){active=tracks(s).find(c=>c.id===lockedId&&!c.destroyed)||targetFor(s);const lead=active?intercepts.solve(s,active):null,range=lead?.reachable?lead.distance:active?len(sub(active.position,s.own.position)):10000;const locked=active?.id===lockedId&&lead?.reachable;return {direction:locked?lead.direction:renderer.aimDirection(pointer.x,pointer.y,range),target:active,range,locked};}
  function draw(s,shot){
   const box=canvas.getBoundingClientRect(),ratio=devicePixelRatio||1;if(canvas.width!==Math.round(box.width*ratio)||canvas.height!==Math.round(box.height*ratio)){canvas.width=Math.round(box.width*ratio);canvas.height=Math.round(box.height*ratio);}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,box.width,box.height);
   if(previousWidth!==box.width||previousHeight!==box.height){
@@ -54,9 +60,10 @@ export function createGunneryHUD(canvas,renderer){
   }
   const solution=aim(s),own=s.own,axes=renderer.cameraAxes();
   ctx.font='12px system-ui';leaders=[];
-  for(const contact of s.contacts||[s.contact]){
+  for(const contact of tracks(s)){
+   const missile=contact.kind==='missile';
    if(contact.destroyed){const p=renderer.project(contact.position,own.position);if(p.visible){ctx.fillStyle='#ffb688';ctx.fillText('DESTROYED',p.x+14,p.y-10);}continue;}
-   if(s.heist&&contact.id!==active?.id){
+   if(!missile&&s.heist&&contact.id!==active?.id){
     const point=renderer.project(contact.position,own.position);
     if(point.visible){
      leaders.push({id:contact.id,x:point.x,y:point.y});
@@ -67,7 +74,7 @@ export function createGunneryHUD(canvas,renderer){
    }
    const projected=renderer.project(contact.position,own.position),lead=intercepts.solve(s,contact),a=sub(contact.acceleration||[0,0,0],own.gravity||[0,0,0]);
    if(projected.visible&&!contact.firm){const edge=renderer.project(add(contact.position,scale(axes.right,contact.uncertainty)),own.position);const radius=Math.max(8,Math.min(600,Math.hypot(edge.x-projected.x,edge.y-projected.y)));ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#e4ce7b77';ctx.beginPath();ctx.arc(projected.x,projected.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore();}
-   if(projected.visible){leaders.push({id:contact.id,x:projected.x,y:projected.y});ctx.strokeStyle=lockedId===contact.id?'#9fffe8':contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}
+   if(projected.visible){leaders.push({id:contact.id,x:projected.x,y:projected.y});ctx.strokeStyle=missile?'#ff414e':lockedId===contact.id?'#9fffe8':contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${missile?'MISSILE':contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}
    if(!lead.reachable){if(projected.visible)ctx.fillText('NO INTERCEPT AT CURRENT ACCELERATION',projected.x+14,projected.y+18);continue;}
    // Spread the dots over the entire solved flight time, with more samples for
    // long forecasts. The endpoint is exactly the same point used by aim lock.
@@ -75,12 +82,12 @@ export function createGunneryHUD(canvas,renderer){
    for(let i=1;i<=count;i++){
     const fraction=i/count,t=lead.time*fraction,p=i===count?lead.position:add(contact.position,add(scale(sub(contact.velocity,own.velocity),t),scale(a,.5*t*t))),point=renderer.project(p,own.position);
     if(!point.visible)continue;
-    ctx.globalAlpha=.1+.5*fraction;ctx.fillStyle=contact.firm?'#ffd0a1':'#e7d276';ctx.beginPath();ctx.arc(point.x,point.y,i===count?7:2+fraction,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=.1+.5*fraction;ctx.fillStyle=missile?'#ff6069':contact.firm?'#ffd0a1':'#e7d276';ctx.beginPath();ctx.arc(point.x,point.y,i===count?7:2+fraction,0,Math.PI*2);ctx.fill();
     if(i===count){leaders.push({id:contact.id,x:point.x,y:point.y});ctx.globalAlpha=.9;
      const duration=lead.time<120?lead.time.toFixed(1)+'s':(lead.time/60).toFixed(1)+' min';
      ctx.fillText((lockedId===contact.id?'LOCKED · ':'')+'+'+duration+' intercept · '+(lead.rangeAtIntercept/1000).toFixed(1)+' km range',point.x+12,point.y+16);
      ctx.fillText((lead.distance/1000).toFixed(1)+' km shot travel',point.x+12,point.y+32);
-     ctx.strokeStyle=lockedId===contact.id?'#85ffee':'#ffd0a1';ctx.strokeRect(point.x-12,point.y-12,24,24);
+     ctx.strokeStyle=missile?'#ff414e':lockedId===contact.id?'#85ffee':'#ffd0a1';ctx.strokeRect(point.x-12,point.y-12,24,24);
     }
    }ctx.globalAlpha=1;
   }

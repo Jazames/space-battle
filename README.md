@@ -139,6 +139,8 @@ The source-only `damage-diagnostics.html` exercises manifold ejection, pressure 
 
 ## Missile guidance update — 2026-11-30
 
+Detected railgun fire pulses the border yellow for two seconds. An incoming missile takes priority with a blinking red border. Click the alert to face the nearest missile and lock its red intercept marker. A bearing alone can turn the camera but provides no firing solution.
+
 Missiles now have6m procedural bodies, tapered noses, payload markings, steering ports and blue chemical exhaust. Every payload burns at 7 g for 300 seconds, then coasts for up to 60 more seconds. They inherit launcher velocity plus a100m/s launch impulse; exhausted missiles coast. Onboard seekers retain a target identity and update from light-delayed target history, independent of the launching ship's communications.
 
 Guidance repeatedly solves the earliest reachable intercept under the target's measured constant acceleration, remaining burn and local gravity approximation. Future maneuvers and orbital curvature mean this is a predictive intercept solution rather than a globally optimal trajectory guarantee. A detected railgun firing pulse from the locked target triggers a random perpendicular thrust direction for2–5seconds, then intercept pursuit resumes. The dodge changes acceleration, not velocity instantaneously, and uses the same finite fuel supply. New pulses during an existing dodge do not extend it indefinitely.
