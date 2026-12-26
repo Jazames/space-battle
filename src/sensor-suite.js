@@ -13,7 +13,7 @@ export function initializeSensors(ship){
  ship.sensorSuite={clusters:axes.map((direction,i)=>({id:`cluster-${i}`,name:['Forward','Aft','Dorsal','Ventral','Starboard','Port'][i],position:positions[i],direction,instruments:TYPES.map(([band,fov,magnification,cadence,capacity,ranging,maxRange])=>({id:`${i}-${band}`,name:band,band,health:100,pointing:[...direction],fov,magnification,cadence,capacity,ranging,maxRange,lastSample:-1e9}))})),priority:['incoming','contact','survey'],capacity:axes.length*TYPES.reduce((total,type)=>total+type[4],0),activeTracks:0};
  ship.sensors??=100;return ship.sensorSuite;
 }
-export function sensorOperatingQuality(ship,instrument){return ship.sensorBlackout>0||ship.sensors<=0?0:Math.max(0,instrument.health)/100*(ship.damage?.powerAvailable??100)/100*(ship.damage?.systems.communications??100)/100;}
+export function sensorOperatingQuality(ship,instrument,blackout=ship.sensorBlackout){return blackout>0||ship.sensors<=0?0:Math.max(0,instrument.health)/100*(ship.damage?.powerAvailable??100)/100*(ship.damage?.systems.communications??100)/100;}
 export function damageSensors(ship,localHit,energy){
  const suite=initializeSensors(ship);for(const c of suite.clusters){const distance=len(sub(c.position,localHit));if(distance>18)continue;for(const [index,i] of c.instruments.entries()){const angle=index*2.39996;const spread=2*Math.sin(angle)*localHit[1]/Math.max(1,len(localHit))+2*Math.cos(angle)*localHit[2]/Math.max(1,len(localHit));i.health=Math.max(0,i.health-Math.max(0,energy)*4*Math.max(0,1-(distance+spread)/18));}}
  const summary=sensorSummary(ship);ship.sensors=summary.health;suite.capacity=summary.capacity;return ship.sensors;

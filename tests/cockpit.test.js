@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {orbitPath,mapProjection} from '../src/orbit-map.js';
+import {createGame,step} from '../src/sim.js';
+import {blast} from '../src/combat.js';
 import {pilotQuality} from '../src/cockpit.js';
 import {initializeSensors} from '../src/sensor-suite.js';
 
@@ -36,4 +38,17 @@ test('only forward wide camera damage and lost sensor operation disable pilot vi
  assert.equal(pilotQuality(ship),.35);
  suite.clusters[0].instruments[0].health=0;
  assert.equal(pilotQuality(ship),0);
+});
+
+test('EMP restores video after six seconds while tracking waits twelve',()=>{
+ const g=createGame('training'),p=g.ships[0];
+ blast(g,p.position,'emp','enemy');
+ for(let i=0;i<5;i++)step(g,1);
+ assert.equal(pilotQuality(p),0);
+ step(g,1);
+ assert.ok(pilotQuality(p)>0);
+ assert.ok(Math.abs(p.sensorBlackout-6)<1e-8);
+ for(let i=0;i<6;i++)step(g,1);
+ assert.equal(p.sensorBlackout,0);
+ assert.ok(pilotQuality(p)>0);
 });

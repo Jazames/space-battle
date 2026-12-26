@@ -135,7 +135,7 @@ function resetEncounter(g,elapsed){
  const {body,date,altitudeKm}=g.environment;
  g.environment=createEnvironment({body,date,altitudeKm},Math.floor(g.time));
  g.history=[];g.projectileHistory=[];g.projectiles=[];g.weaponSignals=[];g.effects=[];g.events=[];
- for(const s of g.ships){s.sensorBlackout=0;s.railgunAlerts=[];s.missileCooldown=0;delete s.orders;delete s.pursuit;}
+ for(const s of g.ships){s.sensorBlackout=0;delete s.cameraBlackout;s.railgunAlerts=[];s.missileCooldown=0;delete s.orders;delete s.pursuit;}
  acquire(g);
 }
 function ambush(g){
@@ -269,7 +269,6 @@ export function heistInput(g,input,dt){
   h.phase='spin';h.clock=h.window=0;
   h.axis=rotate(p.up,p.forward,Math.random()*2*Math.PI);
   h.angle=1+Math.random()*2.14;h.forward=p.forward;h.up=p.up;
-  p.sensorBlackout=10;
  }
  h.clock+=dt;
  h.window=h.window>dt+1e-9?h.window-dt:0;
@@ -350,7 +349,7 @@ export function advanceHeist(g){
   for(const e of g.effects){
    if(!['emp','nuclear'].includes(e.type)||e.id<=h.lastBlast||distance(p,{position:e.emissionPosition??e.position})>1e6)continue;
    h.lastBlast=e.id;
-   if(!h.window){h.window=10;p.sensorBlackout=10;}
+   if(!h.window)h.window=10;
   }
  }
  if(h.phase==='burn'){

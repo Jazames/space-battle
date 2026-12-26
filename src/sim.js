@@ -17,7 +17,7 @@ import {advanceFusion} from './damage-geometry.js';
 import {aiObservation,explainAI} from './ai-observation.js';
 import {createCrew,updateCrew,MAX_FUSION_ACCELERATION} from './crew.js';
 import {muzzlePosition} from './ship-geometry.js';
-import {initializeCombat,launchMissile,splitRound,penetrate,destroy,blast,WEAPONS} from './combat.js';
+import {applyEMP,initializeCombat,launchMissile,splitRound,penetrate,destroy,blast,WEAPONS} from './combat.js';
 import {createEnvironment} from './astronomy.js';
 import {initializeFlight,controlFlight,aiCommand,predictedIntercept,add,sub,scale,dot,len,unit} from './flight.js';
 import {recordHistory,updateSensors,recordProjectiles,observedProjectiles,signalArrived} from './sensors.js';
@@ -98,7 +98,9 @@ function tick(g,dt,inputs){
    }
   }
   if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5&&!c.evading&&c.throttle>0){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={dispersion:.012,delay:.3,size:'fine'};}g.aiDebug=explainAI(o,c);}
+  if(s.cameraBlackout>0)s.cameraBlackout=s.cameraBlackout>dt+1e-9?s.cameraBlackout-dt:0;
   for(const key of ['missileCooldown','cooldown','empCooldown','sensorBlackout'])s[key]=Math.max(0,s[key]-dt);
+  if(s.sensorBlackout<1e-9){s.sensorBlackout=0;delete s.cameraBlackout;}
   if(c.sensorPriority)s.sensorSuite.priority=c.sensorPriority;
   advanceBattery(s,dt);
   controlFlight(s,c,dt);
@@ -121,7 +123,7 @@ function tick(g,dt,inputs){
     if(aligned)s.nextVolley=g.time+8;
    }
    // Training-only EMP diagnostic is kept as a command, never bound to E (roll).
-   if(c.emp&&s.empCooldown<=0){s.empCooldown=20;for(const v of g.ships)v.sensorBlackout=6;g.events.push({time:g.time,type:'emp',owner:s.id});}
+   if(c.emp&&s.empCooldown<=0){s.empCooldown=20;for(const v of g.ships)applyEMP(v,6);g.events.push({time:g.time,type:'emp',owner:s.id});}
   }
   if(g.heist&&s.id!=='player'&&s.orders){s.orders.fire=false;s.orders.launch=false;}
   s.orbitMu=g.environment.mu;Object.assign(s,orbitalStep(s.position,s.velocity,dt,g.environment.mu,s.properAcceleration,gravityStart,0,gravityEnd));s.gravityContext=gravityContext?{...gravityContext,offset:gravityContext.offset+dt}:null;s.gravity=sub(s.acceleration,s.properAcceleration);

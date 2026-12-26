@@ -96,6 +96,7 @@ test('only a nearby pulse opens the ten-second escape, then Leela burns until bl
   h.phase='fight';h.nextSalvo=100;
   blast(g,add(p.position,[2e6,0,0]),type,'player');advanceHeist(g);assert.equal(h.window,0);
   blast(g,add(p.position,[20000,0,0]),type,'player');advanceHeist(g);assert.equal(h.window,10);
+  assert.equal(p.cameraBlackout,10);assert.equal(p.sensorBlackout,20);
   const before=[...p.forward];
   step(g,1,{player:{leela:true}});assert.equal(h.phase,'spin');assert.ok(len(sub(before,p.forward))>.1);
   step(g,1);step(g,1);step(g,.3);assert.ok(p.thrust>8*G);

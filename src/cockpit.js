@@ -7,7 +7,8 @@ const $=id=>document.getElementById(id);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function pilotQuality(ship){
  const lens=ship.sensorSuite?.clusters[0]?.instruments.find(i=>i.band==='visible-wide');
- return lens?sensorOperatingQuality(ship,lens):ship.sensorBlackout>0?0:1;
+ const blackout=ship.cameraBlackout??ship.sensorBlackout;
+ return lens?sensorOperatingQuality(ship,lens,blackout):blackout>0?0:1;
 }
 function instruments({ctx:g,w,h},s,zoom,selected,quality){
  const own=s.own,x=w/2,y=h/2,f=own.forward,u=own.up,r=unit(cross(f,u));
@@ -50,7 +51,7 @@ function instruments({ctx:g,w,h},s,zoom,selected,quality){
  if(len(own.velocity)>1)mark(own.velocity,cyan,'VEL',true);
  const origin=own.position.map((v,i)=>v+80*f[i]);
  for(const c of s.contacts||[s.contact]){
-  if(c.destroyed)continue;
+  if(c.destroyed||own.sensorBlackout>0)continue;
   const v=sub(c.position,origin),locked=selected===c.id;
   if(locked||dot(unit(v),f)>.5)mark(v,locked?'#9fffe8':'#ff986f',locked?'SELECTED':c.firm?'TRACK':'ESTIMATE');
  }
