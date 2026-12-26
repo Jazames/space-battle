@@ -57,9 +57,10 @@ function fire(g,s,c){
  // Freeze the firing mount before advancing the round-robin cursor.
  const origin=muzzlePosition(s),mount=s.activeGun??0,shotId=g.nextId++;
  s.lastShot={mount,time:g.time,shotId};
- g.weaponSignals??=[];g.weaponSignals.push({id:shotId,owner:s.id,time:g.time,mount,position:[...origin]});
+ const lifetime=Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5);
+ g.weaponSignals??=[];g.weaponSignals.push({id:shotId,owner:s.id,time:g.time,mount,position:[...origin],lifetime});
  const settings=c.shot||{},size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
- g.projectiles.push({id:g.nextId++,kind:'round',lifetime:Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5),shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
+ g.projectiles.push({id:g.nextId++,kind:'round',lifetime,shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
 }
 // Close-range game ability. Resolve at the first overlap in the current
 // frame, in the same event order as other interceptions.

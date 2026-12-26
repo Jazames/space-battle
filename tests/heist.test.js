@@ -300,3 +300,30 @@ test('a pursuer leads an accelerating crossing target before getting in firing r
  tr.firm=false;
  assert.ok(!hunterCommand(g,s).closePass);
 });
+
+test('Act 1 hunters respond to player fire across the fleet, including untargeted ships',()=>{
+ const g=setup(),[p,...fleet]=g.ships;
+ g.heist.phase='chase';
+ const group=fleet.slice(3,7);
+ for(const [i,s] of group.entries()){
+  s.position=add(p.position,scale(p.forward,[40000,80000,200000,320000][i]));
+  s.velocity=[...p.velocity];
+  const initial=hunterCommand(g,s);
+  assert.ok(!initial.closePass&&!initial.evading);
+  s.railgunAlerts=[{owner:group[1].id,id:1,position:p.position,firedAt:0}];
+  const friendly=hunterCommand(g,s);
+  assert.ok(!friendly.closePass&&!friendly.evading);
+ }
+ g.time=.1;
+ for(const [i,s] of group.entries()){
+  s.railgunAlerts.push({owner:'player',id:2,position:p.position,firedAt:0,arrivalAt:5});
+  const orders=hunterCommand(g,s);
+  assert.equal(!!orders.closePass,i<2);
+  assert.equal(orders.evading,i<3);
+  assert.ok(orders.throttle<=4/12);
+  assert.ok(!orders.launch);
+ }
+ g.time=30;
+ assert.ok(!hunterCommand(g,group[0]).evading);
+ assert.ok(hunterCommand(g,group[0]).closePass);
+});

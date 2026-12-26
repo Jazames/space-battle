@@ -1,5 +1,7 @@
 import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots,predictedIntercept} from './flight.js';
-import {steer} from './ai-navigation.js';
+import {navigate,steer} from './ai-navigation.js';
+import {observeVolley} from './ai-behavior.js';
+import {RAILGUN_SPEED} from './ballistics.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
 import {shipModel} from './fleet.js';
@@ -9,7 +11,7 @@ import {createEnvironment} from './astronomy.js';
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
 // Crew tolerances govern sustained flight. The drive still has its full burst range.
 const pilotLimit=5.5,pursuitLimit=4;
-const pursuitCount=36,cleanShot=12000,perimeter=6e6,minimumChase=300;
+const pursuitCount=36,cleanShot=12000,returnRange=110000,perimeter=6e6,minimumChase=300;
 const interceptors=['Sweaty','Black-Cat','Tuf-Voyaging','Fast-Burn-Liner'];
 const models=['Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
 const outerArc=[
@@ -196,6 +198,28 @@ function crossingCourse(r,v,a){
  }
  return best;
 }
+function chaseOrders(g,s,tr,state,course){
+ // Only White Cat's observed launches trigger a response, never friendly fire.
+ const alerts=(s.railgunAlerts||[]).filter(a=>a.owner==='player');
+ const pursuit=()=>steer(s,course,pursuitLimit/12,false);
+ if(!alerts.length&&!state.dodge)return pursuit();
+ const received=state.received??0;
+ const event=observeVolley(state,{alerts,projectiles:[]},g.time);
+ if(state.received>received){
+  state.engaged=true;
+  // A round inherits launch velocity. Estimate when its expanding sphere
+  // reaches this ship, irrespective of which hunter White Cat aimed at.
+  const flash=alerts.at(-1),age=g.time-flash.firedAt;
+  const lifetime=g.weaponSignals?.find(p=>p.id===flash.id)?.lifetime??35;
+  const r=sub(sub(s.position,flash.position),scale(s.velocity,age)),v=sub(s.velocity,tr.velocity);
+  const eta=futureRoots([dot(r,r),2*dot(r,v),dot(v,v)-RAILGUN_SPEED**2]).find(t=>t>=age&&t<=lifetime);
+  event.newVolley=eta!==undefined;
+  if(event.newVolley)event.arrival=flash.firedAt+eta;
+ }
+ if(!event.newVolley&&!state.dodge)return pursuit();
+ const dodge=navigate(s,tr,state,'hard',g.time,event,null,pursuitLimit/12,Math.random,'sedna-heist');
+ return dodge.evading?dodge:pursuit();
+}
 export function hunterCommand(g,s){
  if(s.behindSedna)return {throttle:0};
  const h=g.heist,tr=g.tracks[s.id],state=s.pursuit??={},fight=h.phase==='fight';
@@ -206,12 +230,12 @@ export function hunterCommand(g,s){
  const course=chase&&tr.firm?crossingCourse(r,v,tr.acceleration):add(r,scale(v,Math.min(65,range/1600)));
  // Start traversing before the brief firing window on a high-speed pass.
  if(chase){
-  const orders=steer(s,course,pursuitLimit/12,false);
+  const orders=chaseOrders(g,s,tr,state,course);
   if(!tr.firm||range>180000)return orders;
   const aim=predictedIntercept(s,tr);
   if(!aim.reachable)return orders;
   return {...orders,aimDirection:aim.direction,aimRange:aim.distance,
-   closePass:range<cleanShot,shot:{size:'fine',dispersion:.008,delay:aim.time*.4}};
+   closePass:range<(state.engaged?returnRange:cleanShot),shot:{size:'fine',dispersion:.008,delay:aim.time*.4}};
  }
  const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
  c.launch=false;
@@ -227,7 +251,7 @@ export function hunterCommand(g,s){
   }
  }else{
   Object.assign(c,steer(s,course,pursuitLimit/12,false));
-  c.fire=c.fire&&range<(ambush?Infinity:110000)&&g.time>=(s.nextVolley??0);
+  c.fire=c.fire&&range<(ambush?Infinity:returnRange)&&g.time>=(s.nextVolley??0);
   if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
