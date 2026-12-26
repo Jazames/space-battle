@@ -16,7 +16,7 @@ export function updateCrew(ship,dt){const g=ship.thrust/STANDARD_GRAVITY;let pil
   }
   member.unconsciousSeconds=0;
   const excess=g-member.toleranceG;
-  member.strain=Math.max(0,Math.min(100,member.strain+(excess>0?20+excess*20:-18)*dt));
+  member.strain=Math.max(0,Math.min(100,member.strain+(excess>1e-9?20+excess*20:-18)*dt));
   if(member.strain>=100){member.blackout=5;if(member.name==='Pilot')pilotFainted=true;}
  }
  const pilot=ship.crew[0];ship.strain=pilot.strain;ship.blackout=pilot.blackout;

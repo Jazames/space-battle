@@ -27,7 +27,7 @@ function sideVector(axis,up,angle){
  return add(scale(side,Math.cos(angle)),scale(cross(side,axis),Math.sin(angle)));
 }
 
-function steer(own,acceleration,safe,evading){
+export function steer(own,acceleration,safe,evading){
  const course=unit(acceleration),facing=dot(course,own.forward);
  const right=unit(cross(own.forward,own.up));
  let yaw=clamp(dot(course,right)*2,1),pitch=clamp(dot(course,own.up)*2,1);

@@ -16,7 +16,7 @@ export function recordHistory(g){
  if(g.history?.length&&g.time-g.history.at(-1).time<.05)return;
  g.history??=[];
  g.history.push({time:g.time,ships:g.ships.map(s=>({id:s.id,...combatCondition(s,g.tracks?.[s.id]),position:[...s.position],velocity:[...s.velocity],acceleration:[...(s.acceleration||[0,0,0])],properAcceleration:[...(s.properAcceleration||[0,0,0])],forward:[...s.forward],up:[...s.up],centerOfMass:s.centerOfMass?[...s.centerOfMass]:[0,0,0],hull:s.hull,thrust:s.engineThrust??s.thrust,driveMode:s.driveMode,lastShot:s.lastShot&&{...s.lastShot},guns:(s.guns??[s]).map(({gunAzimuth,gunElevation})=>({gunAzimuth,gunElevation})),railgunEmittingUntil:s.railgunEmittingUntil,heat:s.damage?.heat||0,emittingUntil:s.emittingUntil}))});
- while(g.history.length>3601)g.history.shift();
+ while(g.history.length>(g.heist?400:3601))g.history.shift();
 }
 function observation(g,id,time){
  if(time<g.history[0].time)return null;
@@ -27,7 +27,9 @@ function observation(g,id,time){
 }
 export function updateSensors(g,dt){
  for(const own of g.ships){
-  const target=g.ships.find(s=>s.id!==own.id),tr=g.tracks[own.id];
+  const targets=g.heist&&own.id==='player'?g.ships.slice(1):[g.ships.find(s=>s.id!==own.id)];
+  for(const target of targets){
+  const tr=g.heist&&own.id==='player'?g.heist.contacts[target.id]:g.tracks[own.id];
   if(tr.destroyed)continue;
   // After the explosion ends, the match can confirm the result even if
   // onboard instruments never recover. Do not send a fresh sensor reading.
@@ -80,6 +82,7 @@ export function updateSensors(g,dt){
    const proper=tr.observed?.properAcceleration||[0,0,0];tr.acceleration=add(gravity,proper);
    tr.position=add(tr.position,add(scale(tr.velocity,dt),scale(tr.acceleration,.5*dt*dt)));tr.velocity=add(tr.velocity,scale(tr.acceleration,dt));
    tr.uncertainty=1+3*age+15*age*age;
+  }
   }
  }
 }

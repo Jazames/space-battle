@@ -1,0 +1,164 @@
+import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight} from './flight.js';
+import {steer} from './ai-navigation.js';
+import {STANDARD_GRAVITY as G} from './crew.js';
+import {shipModel} from './fleet.js';
+import {orbitalStep} from './orbital.js';
+import {createEnvironment} from './astronomy.js';
+
+const models=['Sweaty','Lonestar','Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
+const polar=unit([0,-.398,.917]);
+const coast=360;
+const distance=(a,b)=>len(sub(a.position,b.position));
+
+export function formation(ships,env){
+ const p=ships[0],sun=env.sunDirection;
+ // Start above the ecliptic with Sedna astern. Leave a high-latitude gap.
+ p.position=scale(polar,env.radius+env.altitudeKm*1000);
+ p.velocity=scale(polar,220);
+ p.model='white-cat';p.name='White Cat';
+ const side=unit(cross(polar,sun));
+ for(let i=0;i<24;i++){
+  const model=shipModel(models[i%models.length]);
+  const ring=rotate(side,polar,2*Math.PI*(i%8)/8);
+  const axis=i<16?unit(add(sun,add(scale(ring,.55),scale(polar,(i%5-2)*.36)))):unit(add(ring,scale(polar,i%2?.7:-.65)));
+  const range=i<3?95000+i*27000:240000+(i*73913)%510000;
+  const position=add(p.position,scale(axis,range));
+  const velocity=add(p.velocity,scale(unit(sub(add(p.position,scale(polar,range*.55)),position)),850+i%6*195));
+  ships[i+1]={...structuredClone(p),id:'hunter-'+i,name:model.name+' '+(i+1),model:model.id,position,velocity};
+ }
+}
+function track(s,time){
+ return {id:s.id,model:s.model,name:s.name,position:[...s.position],velocity:[...s.velocity],forward:[...s.forward],up:[...s.up],
+  acceleration:[...s.acceleration],hull:s.hull,destroyed:s.destroyed,time,firm:!s.destroyed,uncertainty:1,thrust:s.engineThrust||0};
+}
+function acquire(g){
+ const [player,...ships]=g.ships;
+ g.heist.contacts=Object.fromEntries(ships.map(s=>[s.id,track(s,g.time)]));
+ for(const s of ships)g.tracks[s.id]=track(player,g.time);
+ g.tracks.player=g.heist.contacts[ships.find(s=>!s.destroyed)?.id??ships[0].id];
+}
+export function startHeist(g){
+ const [p,...ships]=g.ships;
+ g.heist={phase:'intro',clock:0,window:0};
+ p.crew=[p.crew[0],p.crew[3]];
+ for(const m of p.crew)m.toleranceG=5.5;
+ initializeFlight(p,polar);
+ p.throttle=.5/12;
+ for(const s of ships){
+  for(const m of s.crew)m.toleranceG=4;
+  initializeFlight(s,sub(p.position,s.position));
+ }
+ acquire(g);
+}
+function regroup(g){
+ const [p,...hunters]=g.ships,h=g.heist;
+ // Coast under Sedna gravity. Pursuers burn towards a crossing point beyond
+ // the outage, bounded by the same thrust available in live flight.
+ for(let t=0;t<coast;t++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu,[0,0,0]));
+ for(const [i,s] of hunters.entries()){
+  const eta=s.model==='Sweaty'?18+2*i:45+7*(i%9),t=coast+eta;
+  const delta=sub(add(sub(p.position,s.position),scale(p.velocity,eta)),scale(s.velocity,t));
+  const a=scale(unit(delta),s.destroyed?0:Math.min(4*G*s.engines/100,2*len(delta)/(coast*(coast+2*eta))));
+  for(let j=0;j<coast;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,g.environment.mu,a));
+  s.properAcceleration=a;s.engineThrust=s.thrust=len(a);
+  s.forward=unit(sub(p.position,s.position));s.up=unit(cross(cross(s.forward,s.up),s.forward));
+  s.nextVolley=g.time+coast+7+i*1.4;
+ }
+ g.time+=coast;
+ const {body,date,altitudeKm}=g.environment;
+ g.environment=createEnvironment({body,date,altitudeKm},Math.floor(g.time));
+ g.history=[];g.projectileHistory=[];g.projectiles=[];g.weaponSignals=[];g.effects=[];g.events=[];
+ for(const s of g.ships){s.sensorBlackout=0;s.railgunAlerts=[];s.missileCooldown=0;delete s.orders;delete s.pursuit;}
+ acquire(g);
+ const near=hunters.filter(s=>!s.destroyed).sort((a,b)=>distance(a,p)-distance(b,p));
+ h.sweaty=near.find(s=>s.model==='Sweaty'&&distance(s,p)<distance(near[0],p)*2)?.id??near[0]?.id;
+ h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=g.time+5;h.remaining=0;
+}
+export function aftEscape(track,random=Math.random){
+ // White Cat's 200° carriage leaves a gap around -right, outside the
+ // 20° overtravel cone at the stern. Bias away from the measured barrel.
+ const right=unit(cross(track.up,track.forward));
+ const az=track.observed?.guns?.[0]?.gunAzimuth??0;
+ const angle=(random()-.5)*.9-.25*Math.cos(az);
+ return unit(sub(rotate(scale(right,-1),track.forward,angle),scale(track.forward,1.35)));
+}
+export function hunterCommand(g,s){
+ const h=g.heist,tr=g.tracks[s.id],state=s.pursuit??={},fight=h.phase==='fight';
+ const special=fight&&s.id===h.sweaty;
+ const r=sub(tr.position,s.position),range=len(r),v=sub(tr.velocity,s.velocity);
+ const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
+ c.launch=false;
+ if(special){
+  c.fire=c.fire&&h.clock>6;
+  const pulse=s.railgunAlerts?.filter(a=>a.owner==='player').at(-1);
+  if(pulse&&pulse.id!==s.lastPulse){
+   s.lastPulse=pulse.id;s.dodgeUntil=g.time+Math.min(25,range/8000+4);s.jitter=Math.random();
+  }
+  if(g.time<s.dodgeUntil){
+   const refuge=scale(aftEscape(tr,()=>s.jitter),20000);
+   Object.assign(c,steer(s,add(add(r,refuge),scale(v,15)),4/12,true));
+  }
+ }else{
+  const course=add(r,scale(v,Math.min(65,range/1600)));
+  Object.assign(c,steer(s,course,4/12,false));
+  c.fire=c.fire&&range<(fight?110000:12000)&&g.time>=(s.nextVolley??0);
+  if(c.fire)s.nextVolley=g.time+(fight?18:8);
+  c.shot.size=fight&&(s.shotsFired||0)%2?'medium':'fine';
+  if(fight&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
+   if(!h.remaining)h.remaining=3;
+   c.launch=true;c.missile='emp';h.nextSalvo=g.time+(--h.remaining?2:45);
+  }
+ }
+ if(!tr.firm)c.fire=c.launch=false;
+ return c;
+}
+export function heistInput(g,input,dt){
+ const h=g.heist,p=g.ships[0];
+ if(h.phase==='intro'&&input.proceed==='intro')h.phase='chase';
+ if(h.phase==='outage'&&input.proceed==='outage')regroup(g);
+ if(['intro','outage','victory','defeat'].includes(h.phase))return null;
+ const chosen=h.contacts[input.targetId];
+ if(chosen&&!chosen.destroyed)g.tracks.player=chosen;
+ if(g.tracks.player.destroyed)g.tracks.player=Object.values(h.contacts).find(t=>!t.destroyed)??g.tracks.player;
+ if(h.phase==='fight'&&h.window>0&&input.leela&&p.damage.fusion.state==='online'&&p.engines>0){
+  h.phase='spin';h.clock=h.window=0;
+  h.axis=rotate(p.up,p.forward,Math.random()*2*Math.PI);
+  h.angle=1+Math.random()*2.14;h.forward=p.forward;h.up=p.up;
+  p.sensorBlackout=10;
+ }
+ h.clock+=dt;h.window=Math.max(0,h.window-dt);
+ if(h.phase==='spin'||h.phase==='burn'){
+  const t=Math.min(1,h.clock/3),a=h.angle*t*t*(3-2*t);
+  p.forward=rotate(h.forward,h.axis,a);p.up=rotate(h.up,h.axis,a);
+  p.angularMomentum=[0,0,0];p.angularVelocity=[0,0,0];
+  if(t===1)h.phase='burn';
+  return {throttle:h.phase==='burn'?1:0,driveMode:'fusion'};
+ }
+ return input;
+}
+export function advanceHeist(g){
+ const h=g.heist,p=g.ships[0];
+ if(p.destroyed||p.crew[0].health<=0||p.engines<=0||p.damage.fusion.state!=='online'){h.phase='defeat';return;}
+ if(h.phase==='chase'){
+  const outward=dot(p.position,p.velocity)>0&&dot(p.velocity,p.velocity)>2*g.environment.mu/len(p.position);
+  const clear=g.ships.slice(1).every(s=>s.destroyed||(dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0&&dot(sub(p.position,s.position),p.velocity)>0));
+  h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
+  if(!h.intact)h.phase='defeat';
+  else if(outward&&clear&&!p.sensorBlackout&&h.clock>=150){
+   h.phase='outage';p.throttle=p.thrust=p.engineThrust=0;p.properAcceleration=[0,0,0];
+  }
+ }
+ if(h.phase==='fight'){
+  for(const e of g.effects){
+   if(!['emp','nuclear'].includes(e.type)||e.id<=h.lastBlast||distance(p,{position:e.emissionPosition??e.position})>1e6)continue;
+   h.lastBlast=e.id;h.window=10;p.sensorBlackout=10;
+  }
+ }
+ if(h.phase==='burn'){
+  if(h.clock>9){h.phase='defeat';return;}
+  if(p.engineThrust>0)h.burning=true;
+  if(h.burning&&p.blackout>0){
+   p.engineThrust=p.throttle=p.thrust=0;p.properAcceleration=[0,0,0];h.phase='victory';
+  }
+ }
+}
