@@ -42,7 +42,9 @@ Training has a passive opponent; the duel uses sensor-driven AI. After victory o
 
 ## Astronomy and model coverage
 
-Location selects a UTC day in 2026–2326 and an orbit around any planet or a Galilean moon. Altitude is above the mean reference sphere. Phase and inclination specify an inertial J2000 starting orbit, not surface longitude/latitude. Default phase starts on +Y with velocity toward −X. Moon insertion is limited to 40% of its Hill radius.
+Location selects a UTC day in 2026–2326 and an orbit around any planet, Earth's Moon, a Galilean moon or Sedna. Altitude is above the mean reference sphere. Phase and inclination specify an inertial J2000 starting orbit, not surface longitude/latitude. Default phase starts on +Y with velocity toward −X. Moon insertion is limited to 40% of its Hill radius.
+
+Sedna Heist is a single-player menu placeholder. To fly around Sedna, select it in Location during an existing game. The game interpolates bundled [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) geometric positions and velocities for 90377 Sedna (solution 51) at 10-day intervals. Local gravity uses the [Herschel diameter estimate](https://arxiv.org/abs/1204.0899) of 995 km and an assumed density of 2,000 kg/m³ because Horizons supplies no GM. The rotation period is 10.273 hours. The pole, spin phase and surface appearance are illustrative.
 
 Vendored Astronomy Engine 2.1.19 computes geometric positions for the Sun, eight planets and four Galilean moons, refreshed each simulation second. Ships use selected-body point-mass gravity and velocity-Verlet integration at 60 Hz. Parent gravity, tides and oblateness are not integrated. UTC conversion assumes TT−UTC = 69.184 seconds; future leap seconds are unknown. A JPL Horizons regression for Europa at the default epoch differs by 179.846 km, within its 300 km test tolerance. This is not a navigation-grade or 300-year accuracy guarantee.
 

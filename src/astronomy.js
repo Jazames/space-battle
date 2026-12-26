@@ -1,4 +1,5 @@
 import {axisOrientation,lockedOrientation} from './celestial-geometry.js';
+import {states as sednaStates} from './sedna-states.js';
 // Astronomy Engine: https://github.com/cosinekitty/astronomy (MIT, vendored).
 // Body constants: https://ssd.jpl.nasa.gov/sats/phys_par/ and planets/phys_par.html.
 // Visual ephemerides advance once per simulation second. Combat uses central-body
@@ -23,12 +24,25 @@ export const BODIES={
  Saturn:{radius:58232000,mu:3.7931187e16,color:'#d8c898',rings:{inner:74500000,outer:140220000}},
  Uranus:{radius:25362000,mu:5.793939e15,color:'#9edbdd'},
  Neptune:{radius:24622000,mu:6.836529e15,color:'#416bcb'},
+ // Herschel diameter 995 ± 80 km (https://arxiv.org/abs/1204.0899).
+ // Horizons gives no GM. Assume a bulk density of 2,000 kg/m³ for local flight.
+ Sedna:{radius:497500,mu:6.67430e-11*4*Math.PI/3*497500**3*2000,color:'#ad5844'},
  Io:{radius:1821600,mu:5.959916e12,color:'#d8c576'},
  Europa:{radius:1560800,mu:3.202739e12,color:'#c5b9a7'},
  Ganymede:{radius:2634100,mu:9.887834e12,color:'#9a9288'},
  Callisto:{radius:2410300,mu:7.179289e12,color:'#6f6963'}
 };
 const vec=v=>[v.x*AU,v.y*AU,v.z*AU];
+function sednaPosition(tt){
+ // TT approximates Horizons TDB to within 2 ms. Interpolate the heliocentric
+ // state with cubic Hermite polynomials, scaling m/s tangents to one interval.
+ const sample=(tt-(2460310.5-2451545))/10;
+ const i=Math.floor(sample),t=sample-i,u=1-t;
+ const a=sednaStates[i],b=sednaStates[i+1];
+ if(!a||!b)throw new RangeError('Date outside Sedna ephemeris');
+ return [0,1,2].map(k=>a[k]+t*t*(1+2*u)*(b[k]-a[k])
+  +10*86400*t*u*(u*a[k+3]-t*b[k+3]));
+}
 export function createEnvironment(options={},elapsedSeconds=0) {
  const settings={date:'2100-03-14',body:'Europa',altitudeKm:500,phaseDeg:0,inclinationDeg:0,...options};
  if(!BODIES[settings.body]) throw new RangeError('Unknown orbit body');
@@ -49,6 +63,7 @@ export function createEnvironment(options={},elapsedSeconds=0) {
  const currentEpoch=new Date(epoch.getTime()+elapsedSeconds*1000);
  const astroTime=utcToAstroTime(currentEpoch);
  const positions={};
+ positions.Sedna=sednaPosition(astroTime.tt);
  for(const name of ['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']) positions[name]=vec(HelioVector(name,astroTime));
  // GeoMoon returns geocentric EQJ metres after AU conversion, so adding
  // Earth's heliocentric EQJ position preserves the shared inertial frame.
@@ -62,6 +77,8 @@ export function createEnvironment(options={},elapsedSeconds=0) {
  const moons=JupiterMoons(astroTime);
  for(const name of ['Io','Europa','Ganymede','Callisto']) positions[name]=vec(moons[name.toLowerCase()]).map((v,i)=>v+positions.Jupiter[i]);
  const orientations={};
+ // Horizons rotation period, illustrative pole and zero phase at J2000.
+ orientations.Sedna={...axisOrientation({north:{x:0,y:0,z:1},ra:0,spin:360*astroTime.tt*24/10.273}),model:'Sedna / assumed polar axis and phase'};
  for(const name of ['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune','Moon','Sun']) orientations[name]=axisOrientation(RotationAxis(name,astroTime));
  for(const name of ['Io','Europa','Ganymede','Callisto']) orientations[name]=lockedOrientation(positions[name],positions.Jupiter,orientations.Jupiter.y);
  const origin=positions[settings.body],sun=origin.map(v=>-v),distance=Math.hypot(...sun);
@@ -69,7 +86,7 @@ export function createEnvironment(options={},elapsedSeconds=0) {
  celestialBodies.push({id:'Sun',name:'Sun',radius:695700000,color:'#fff5cc',orientation:orientations.Sun,position:sun});
  const parent= settings.body==='Moon'?'Earth':['Io','Europa','Ganymede','Callisto'].includes(settings.body)?'Jupiter':null;
  const gravityContext=parent?{body:settings.body,parentMu:BODIES[parent].mu,tt:astroTime.tt}:null;
- return {...settings,gravityContext,epoch:epoch.toISOString(),currentEpoch:currentEpoch.toISOString(),frame:'body-centered EQJ',...BODIES[settings.body],celestialBodies,sunDirection:sun.map(v=>v/distance),ephemeris:'Astronomy Engine; positions updated once per simulation second'};
+ return {...settings,gravityContext,epoch:epoch.toISOString(),currentEpoch:currentEpoch.toISOString(),frame:'body-centered EQJ',...BODIES[settings.body],celestialBodies,sunDirection:sun.map(v=>v/distance),ephemeris:'Astronomy Engine and JPL Horizons (Sedna), updated once per simulation second'};
 }
 
 

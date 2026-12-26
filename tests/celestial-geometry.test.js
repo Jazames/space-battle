@@ -14,7 +14,7 @@ test('rotation basis preserves pole, positive spin, and handedness',()=>{
 });
 test('every supported orbit and date boundary has finite positions and orthonormal orientations',()=>{
  for(const date of ['2026-01-01','2100-03-14','2326-12-31'])for(const body of Object.keys(BODIES)){
-  const env=createEnvironment({date,body});assert.equal(env.celestialBodies.length,14);
+  const env=createEnvironment({date,body});assert.equal(env.celestialBodies.length,15);
   for(const b of env.celestialBodies){assert.ok(b.position.every(Number.isFinite));basis(b.orientation);}
   assert.deepEqual(env.celestialBodies.find(b=>b.id===body).position,[0,0,0]);
  }
