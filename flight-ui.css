@@ -26,4 +26,5 @@
 #attackAlerts [hidden],.in-menu #attackFrame,.in-menu #attackAlerts{display:none}
 #missileWarning{color:#fff;background:#ad101e;box-shadow:0 0 18px #f3294266;pointer-events:auto;cursor:pointer}
 #missileWarning:hover,#missileWarning:focus-visible{background:#df182a}
-#railgunWarning{background:#281e05;color:#ffda37}
+#railgunWarning{background:#281e05;color:#ffda37;pointer-events:auto;cursor:pointer}
+#railgunWarning:hover,#railgunWarning:focus-visible{background:#59400a}

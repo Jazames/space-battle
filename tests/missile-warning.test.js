@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {firstThreat,missileTracks,updateAttackAlerts} from '../src/attack-alerts.js';
+import {latestShooter,firstThreat,missileTracks,updateAttackAlerts} from '../src/attack-alerts.js';
 import {createGunneryHUD} from '../src/gunnery-hud.js';
 import {createGame,snapshot} from '../src/sim.js';import {recordProjectiles} from '../src/sensors.js';
 test('missile warning starts at detection, works with IR-only bearings, and excludes friendly missiles',()=>{
@@ -35,4 +35,13 @@ test('a missile takes priority over a brief railgun pulse until it clears',()=>{
   s.time=40;updateAttackAlerts(s);assert.ok(nodes.railgunWarning.hidden&&!nodes.missileWarning.hidden);
   s.missileWarnings=[];updateAttackAlerts(s);assert.equal(nodes.attackFrame.className,'');
  }finally{globalThis.document=previous;}
+});
+
+test('railgun focus selects the latest shooter or looks at the flash without a firm track',()=>{
+ const s={time:5,own:{id:'player'},contacts:[{id:'b',firm:true,position:[10,0,0]}],
+  railgunAlerts:[{owner:'a',observedAt:4},{owner:'b',observedAt:4.5,position:[9,0,0]}]};
+ assert.equal(latestShooter(s),s.contacts[0]);
+ s.contacts[0].firm=false;
+ assert.deepEqual(latestShooter(s),{position:[9,0,0]});
+ s.time=7;assert.equal(latestShooter(s),null);
 });

@@ -1,6 +1,6 @@
 import {createMap,surface} from './orbit-map.js';
 import {sensorOperatingQuality} from './sensor-suite.js';
-import {firstThreat,missileTracks} from './attack-alerts.js';
+import {firstThreat,missileTracks,latestShooter} from './attack-alerts.js';
 import {cross,unit,sub,dot,len,add,scale} from './flight.js';
 
 const $=id=>document.getElementById(id);
@@ -77,14 +77,15 @@ export function createCockpit(renderer,hud,settings){
   const target=current?.contacts?.find(c=>c.id===id)||current&&missileTracks(current).find(c=>c.id===id);
   if(target){renderer.focus(target.position,target.kind==='missile');if(bridge.dataset.full==='F3')toggle('F2');}
  }
- $('missileWarning').onclick=()=>{
-  const threat=current&&firstThreat(current);
+ function focusAlert(threat,button){
   if(!threat)return;
   if(bridge.dataset.full&&bridge.dataset.full!=='F2')toggle('F2');
   hud.select(threat.position?threat.id:null);
   renderer.focus(threat.position||add(current.own.position,scale(threat.bearing,1e6)),true);
-  $('missileWarning').blur();
- };
+  button.blur();
+ }
+ $('missileWarning').onclick=e=>focusAlert(current&&firstThreat(current),e.currentTarget);
+ $('railgunWarning').onclick=e=>focusAlert(current&&latestShooter(current),e.currentTarget);
  const map=createMap($('mapFeed'),hud,focus,settings);
  combat.ondblclick=()=>focus(hud.selected);
  pilot.oncontextmenu=e=>e.preventDefault();

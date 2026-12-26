@@ -16,6 +16,13 @@ export function firstThreat(s){
  return s.own.sensorSuite?.bearingContacts?.find(p=>p.kind==='missile'&&p.owner!==s.own.id);
 }
 
+export function latestShooter(s){
+ const flash=s.railgunAlerts?.findLast(a=>a.owner!==s.own.id&&s.time-a.observedAt<2);
+ if(!flash)return null;
+ const contact=(s.contacts||[s.contact]).find(c=>c?.id===flash.owner&&!c.destroyed&&c.firm);
+ return contact||{position:flash.position};
+}
+
 export function updateAttackAlerts(s){
  const missile=s.status==='active'&&!!s.missileWarnings?.length;
  const rail=s.status==='active'&&s.railgunAlerts?.some(a=>s.time-a.observedAt<2);
