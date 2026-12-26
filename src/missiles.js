@@ -1,6 +1,6 @@
 import {cylinderInterval} from './damage-geometry.js';
 import {add,sub,scale,dot,len,unit,cross} from './flight.js';
-export const MISSILE_ACCELERATION=7*9.80665,MISSILE_BURN_SECONDS=120,MISSILE_RADIUS=.8;
+export const MISSILE_ACCELERATION=7*9.80665,MISSILE_BURN_SECONDS=300,MISSILE_RADIUS=.8;
 const C=299792458;
 // Earliest reachable intercept under a constant measured target acceleration.
 // Recomputed during flight; orbit curvature and future maneuvers remain estimates.

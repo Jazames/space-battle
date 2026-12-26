@@ -19,7 +19,7 @@ export const TUTORIAL_LEVELS=[
  ]},
  {title:'4 · Weapons and survival',steps:[
   ['Fire a railgun shot','Press SPACE or click Fire. Wait until the gun is on the intercept; a locked target does not bypass the barrel’s traverse speed. Three rapid shots cool within four seconds; four run hot; five cause a ten-second lockout.','fire'],
-  ['Launch a missile','Choose a payload and click Launch missile. Missiles burn at 7 g for 120 seconds and dodge detected railgun flashes. Fine fragments can shoot them down.','missile'],
+  ['Launch a missile','Choose a payload and click Launch missile. Missiles burn at 7 g for 300 seconds and dodge detected railgun flashes. Fine fragments can shoot them down.','missile'],
   ['Inspect your systems','Click Systems. Review compartment pressure, sensors, and the engineer’s repair controls. Breach repairs need a kit and 90 seconds below 2 g. Close Systems when you are ready.','systems']
  ]},
  {title:'5 · Example encounter',steps:[

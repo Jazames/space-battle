@@ -10,7 +10,7 @@ import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {RAILGUN_SPEED,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
 import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
-import {missileAcceleration,missileHitTime} from './missiles.js';
+import {MISSILE_BURN_SECONDS,missileAcceleration,missileHitTime} from './missiles.js';
 import {initializeSensors} from './sensor-suite.js';
 import {initializeSystems,updateSystems} from './ship-systems.js';
 import {advanceFusion} from './damage-geometry.js';
@@ -167,7 +167,7 @@ function tick(g,dt,inputs){
   let hit=false;
   for(const target of g.ships){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(target.id))continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
   if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
-  if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?180:(p.lifetime||35)))continue;
+  if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?MISSILE_BURN_SECONDS+60:(p.lifetime||35)))continue;
   if(p.kind==='round'&&p.age>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
  }
  g.weaponSignals=(g.weaponSignals||[]).filter(p=>g.time-p.time<180);
