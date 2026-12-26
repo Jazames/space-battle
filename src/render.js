@@ -81,7 +81,7 @@ export function createRenderer(canvas,settings){
   rig.updateGun(0,0,c.guns);
  }
  for(const [id,rig] of escorts)if(!nearby.has(id)){rig.root.dispose();escorts.delete(id);}
- if(s.heist?.phase==='spin'||s.heist?.phase==='burn'){
+ if(['spin','burn','escape'].includes(s.heist?.phase)){
   const t=Math.min(1,s.heist.clock/2.5);
   camera.setTarget(B.Vector3.Zero());
   camera.alpha=-1.4+.28*s.heist.clock;camera.beta=1.2;

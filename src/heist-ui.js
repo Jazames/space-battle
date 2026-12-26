@@ -1,23 +1,30 @@
-// Short excerpts from the project reference EPUB, Part IV, chapter 19.
+// Short excerpts from the project reference EPUB, chapters 19 and 23.
 // Keep narration separate from simulation state and instructions.
 export const chapters={
  intro:{
-  title:'Sedna Heist',
+  title:'Act 1 · Break for open sky',
   text:'“I’m aimed at a high angle now, way above the plane of the ecliptic, headed for the Oort cloud and interstellar space, but that’s okay, I’ve found an opening there in the web of inbound tracks, and I’m punching toward it, flat out and hard, burning enough hydrogen to light a small station, and I’m so close I can smell it.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
   orders:'Twenty-four ships are closing on White Cat. Put them all astern and open the range for escape. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
   action:'Take the helm'
  },
  outage:{
-  title:'Drive failure',
+  title:'Act 2 · Drive failure',
   text:'“That, in other words, is when the damn engine cuts out. At first I don’t even register that this is a bad thing. I’m in the zone, thinking I’m invincible, thinking I’m god, so full of myself I’d be laughing out loud if only the crushing weight on my chest would let me, and then, suddenly, that crushing weight is just... gone.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
-  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. Dodge their railguns. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
+  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. One ship is launching CHAMP salvos. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
   action:'Resume after six minutes'
+ },
+ signal:{
+  title:'Act 3 · Universal Solution',
+  text:'“Leela is right. Everyone has found us. And I mean everyone. The sky is full of fusion-drive tracks, burning bright, pumping out visible light, radio noise, neutron radiation, rapidly decaying neutrinos. And every single one of them is pointed at us. Straight at us.”',
+  source:'Devon Eriksen · Theft of Fire · Chapter 23',
+  orders:'Ten minutes into the coast, the Snark is broadcasting through White Cat’s hull. Sweaty and three escorts know your exact position. Sweaty will try to stay in your gun’s blind spot. Destroy him so Leela can burn clear.',
+  action:'Engage Sweaty'
  },
  victory:{
   title:'Victory',
-  text:'Leela cuts the drive. The last glow of the plume fades before the pursuers get their eyes back. Somewhere in the dark, White Cat is still moving.',
+  text:'Sweaty’s drive core goes up. For a few seconds the whole sky goes blind. Leela points White Cat at open sky and lights the drive. By the time the others find you again, the gap is widening.',
   orders:'Read the rest of Theft of Fire by Devon Eriksen to find out what happens to Marcus, Miranda and Leela.',
   action:'Fly again'
  },
@@ -63,7 +70,7 @@ export function createHeistUI({retry,menu,cruise}){
  function update(h){
   if(!h){if(!root.hidden)reset();return;}
   root.hidden=false;
-  if(h.phase==='victory'&&phase!=='victory'){
+  if(h.phase==='signal'&&phase!=='signal'){
    cutAt??=performance.now();
    if(performance.now()-cutAt<1100){
     root.classList.add('heist-cut');
@@ -74,7 +81,7 @@ export function createHeistUI({retry,menu,cruise}){
   }
   if(phase!==h.phase){
    phase=h.phase;proceed=null;leela=false;
-   const page=chapters[h.champHit?'disabled':phase],scene=phase==='spin'||phase==='burn';
+   const page=chapters[h.champHit?'disabled':phase],scene=['spin','burn','escape'].includes(phase);
    document.body.classList.toggle('heist-camera',scene);
    find('.heist-page').hidden=!page;
    find('.heist-orders').hidden=!!page;
@@ -90,7 +97,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:'Escape · Put all contacts astern',fight:'Intercept · Survive until the pulse',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  find('span').textContent=({chase:'Act 1 · Put all contacts astern',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
  return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

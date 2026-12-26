@@ -67,8 +67,8 @@ const simulation=new SimulationClient(result=>{if(role==='guest')return;lastSnap
 function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,{...environmentOptions,models:selectedModels()});game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
 function shot(){return {size:$('size').value,dispersion,delay:Math.max(0,Math.min(10,Number($('delay').value)||0))};}
 function command(dt,s){
- if(s.heist&&['intro','outage'].includes(s.heist.phase)){
-  if(s.heist.phase==='outage')throttle=0;
+ if(s.heist&&['intro','outage','signal'].includes(s.heist.phase)){
+  if(s.heist.phase!=='intro')throttle=0;
   return {...heistUI.command(),throttle};
  }
  if(s.own.blackout>0)throttle=0;

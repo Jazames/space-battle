@@ -102,8 +102,13 @@ export function createCockpit(renderer,hud,settings){
  $('crewButton').onclick=()=>$('crewDetails').showModal();
  $('health').onclick=()=>$('systemsButton').click();
  return {toggle,reset(){map.reset();nextPilot=0;},draw(s,now,shot){
+  const entering=s.heist?.phase==='ambush'&&current?.heist?.phase!=='ambush';
   current=s;
-  if(s.heist?.phase==='spin'||s.heist?.phase==='burn'){renderer.drawViews(null,zoom);return;}
+  if(entering){
+   hud.select(s.heist.sweaty);
+   focus(s.heist.sweaty);
+  }
+  if(['spin','burn','escape'].includes(s.heist?.phase)){renderer.drawViews(null,zoom);return;}
   if(hud.selected!=null&&!s.contacts?.some(c=>c.id===hud.selected&&!c.destroyed))hud.select(null);
   const redraw=pilot.clientWidth&&now>=nextPilot,quality=pilotQuality(s.own);
   const surfaceInfo=redraw?surface(pilot):null;
