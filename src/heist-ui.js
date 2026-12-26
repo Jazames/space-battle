@@ -12,14 +12,14 @@ export const chapters={
   title:'Act 2 · Drive failure',
   text:'“That, in other words, is when the damn engine cuts out. At first I don’t even register that this is a bad thing. I’m in the zone, thinking I’m invincible, thinking I’m god, so full of myself I’d be laughing out loud if only the crushing weight on my chest would let me, and then, suddenly, that crushing weight is just... gone.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
-  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. One ship is launching CHAMP salvos. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
+  orders:'Minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. One ship is launching CHAMP salvos. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash can blind the whole formation. Give Leela the helm before the sensors recover.',
   action:'Resume after six minutes'
  },
  signal:{
   title:'Act 3 · Universal Solution',
   text:'“Leela is right. Everyone has found us. And I mean everyone. The sky is full of fusion-drive tracks, burning bright, pumping out visible light, radio noise, neutron radiation, rapidly decaying neutrinos. And every single one of them is pointed at us. Straight at us.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 23',
-  orders:'Ten minutes into the coast, the Snark is broadcasting through White Cat’s hull. Sweaty and three escorts know your exact position. Sweaty will try to stay in your gun’s blind spot. Destroy him so Leela can burn clear.',
+  orders:"Hours into the coast, the Snark is inexplicably broadcasting through the White Cat's hull. Every ship is now aimed directly at your position, with a nearby cluster posing the most significant threat. Destroy the nearby cluster and use the EMP from a nuclear explosion to gain ground.",
   action:'Engage Sweaty'
  },
  victory:{
