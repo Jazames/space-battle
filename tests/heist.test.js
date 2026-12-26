@@ -99,6 +99,9 @@ test('only a nearby pulse opens the ten-second escape, then Leela burns until bl
   assert.equal(h.phase,'signal');
   const time=g.time;step(g,1);assert.equal(g.time,time);
   assert.ok(p.crew.every(m=>m.blackout>0));
+  step(g,.1,{player:{proceed:'signal'}});
+  assert.equal(h.phase,'ambush');
+  assert.ok(p.crew.every(m=>m.blackout===0&&m.health>0));
  }
 });
 

@@ -92,8 +92,12 @@ function ambush(g){
  const h=g.heist,p=g.ships[0],elapsed=600;
  // Keep the actual velocity imparted by Leela. Stage the intercept around
  // the resulting orbit instead of teleporting the player to a fixed point.
- for(let i=0;i<elapsed;i++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu));
- updateCrew(p,elapsed);advanceBattery(p,elapsed);
+ // Resolve recovery before testing prolonged unconsciousness.
+ for(let i=0;i<elapsed;i++){
+  Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu));
+  updateCrew(p,1);
+ }
+ advanceBattery(p,elapsed);
  p.cooldown=p.empCooldown=0;
  p.damage.heat=Math.max(0,p.damage.heat-elapsed*5*p.damage.systems.cooling*p.damage.coolant/10000);
  const flight=unit(p.velocity);
