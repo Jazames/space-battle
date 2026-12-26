@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
 import {advanceHeist,canIntercept,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
 import {blast,destroy} from '../src/combat.js';
-import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
+import {scale,add,sub,dot,cross,len,unit,rotate} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
 
 const setup=()=>createGame('sedna-heist',{body:'Earth',models:{player:'Lonestar'}});
@@ -261,4 +261,40 @@ test('failure runs three seconds of effects and retries each encounter with orig
   assert.equal(g.ships[0].destroyed,false);
   assert.ok(Object.values(g.heist.contacts).includes(g.tracks.player));
  }
+});
+
+test('three marginal limb routes have overlapping intercepts and no open straight dash',()=>{
+ const [p,...fleet]=setup().ships;
+ const guards=fleet.filter(s=>!s.behindSedna);
+ function threats(az,el){
+  const tilt=el*Math.PI/180;
+  const forward=add(scale(rotate(p.forward,p.up,az*Math.PI/180),Math.cos(tilt)),scale(p.up,Math.sin(tilt)));
+  const burn={...p,forward,engineThrust:5.5*G};
+  return guards.filter(s=>canIntercept(burn,s)).length;
+ }
+ for(let az=0;az<360;az+=10){
+  for(let el=-30;el<=90;el+=10)assert.ok(threats(az,el)>=2,'unopposed heading '+az+' / '+el);
+ }
+ for(const az of [60,180,340])assert.equal(threats(az,-30),2);
+ for(const az of [0,120,270])assert.ok(threats(az,-30)>2);
+ assert.ok(threats(0,0)>=5&&threats(0,90)>=5);
+});
+
+test('a pursuer leads an accelerating crossing target before getting in firing range',()=>{
+ const g=setup(),s=g.ships[5];
+ g.heist.phase='chase';
+ s.forward=[1,0,0];s.up=[0,1,0];
+ Object.assign(g.tracks[s.id],{firm:true,position:add(s.position,[1e6,0,0]),velocity:s.velocity,acceleration:[0,12,0]});
+ const orders=hunterCommand(g,s);
+ assert.ok(orders.pitch>.3);
+ assert.ok(!orders.fire&&!orders.launch);
+ const tr=g.tracks[s.id];
+ tr.position=add(s.position,[13000,0,0]);
+ assert.equal(hunterCommand(g,s).closePass,false);
+ tr.position=add(s.position,[11000,0,0]);
+ const pass=hunterCommand(g,s);
+ assert.equal(pass.closePass,true);
+ assert.equal(pass.shot.size,'fine');
+ tr.firm=false;
+ assert.ok(!hunterCommand(g,s).closePass);
 });

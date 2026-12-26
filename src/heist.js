@@ -1,4 +1,4 @@
-import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots} from './flight.js';
+import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots,predictedIntercept} from './flight.js';
 import {steer} from './ai-navigation.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
@@ -12,6 +12,10 @@ const pilotLimit=5.5,pursuitLimit=4;
 const pursuitCount=36,cleanShot=12000,perimeter=6e6,minimumChase=300;
 const interceptors=['Sweaty','Black-Cat','Tuf-Voyaging','Fast-Burn-Liner'];
 const models=['Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
+const outerArc=[
+ [3,-16],[30,7],[69,-20],[107,-8],[146,5],[176,-18],
+ [12,35],[52,44],[84,65],[113,31],[139,53],[168,29]
+];
 const polar=unit([0,-.398,.917]);
 
 const distance=(a,b)=>len(sub(a.position,b.position));
@@ -43,8 +47,10 @@ export function formation(ships,env){
   if(i>=24&&i<pursuitCount){
    // Two staggered arcs across the anti-solar hemisphere, including the
    // high-latitude exit. Give the outer group a lead on a sustained dash.
-   const j=i-24,angle=(j%6+.5)*Math.PI/6;
-   const axis=unit(add(rotate(side,polar,angle),scale(polar,j<6?.14:1.4)));
+   const j=i-24;
+   // Uneven inclinations overlap the obvious straight and polar exits.
+   const [azimuth,elevation]=outerArc[j];
+   const axis=unit(add(rotate(side,polar,azimuth*Math.PI/180),scale(polar,Math.tan(elevation*Math.PI/180))));
    ship.position=add(p.position,scale(axis,perimeter-130000*(j%5)));
    ship.velocity=add(p.velocity,scale(axis,-2600));
    continue;
@@ -52,7 +58,7 @@ export function formation(ships,env){
   const ring=rotate(side,polar,2*Math.PI*(i%8)/8);
   // A distant picket covers a straight prograde dash. Turning out of
   // the orbital plane can spoil its intercept before White Cat passes it.
-  const axis=i===16?unit(add(side,scale(polar,.08))):
+  const axis=i===15?unit(add(rotate(side,polar,-.49),scale(polar,-.31))):i===16?unit(add(side,scale(polar,.08))):
    i<18?unit(add(sun,add(scale(ring,.55),scale(polar,(i%5-2)*.16)))):
    unit(add(ring,scale(polar,i%2?.7:-.35)));
   const range=950000+(i*73913)%740000;
@@ -175,14 +181,38 @@ export function aftEscape(track,random=Math.random){
  const angle=(random()-.5)*.9-.25*Math.cos(az);
  return unit(sub(rotate(scale(right,-1),track.forward,angle),scale(track.forward,1.35)));
 }
+// At 4 g a stern chase is futile. Look for the first crossing a sustained
+// burn can reach, or the closest pass if the observed course is too fast.
+// Use the measured track so a late turn can spoil the intercept.
+function crossingCourse(r,v,a){
+ let best=r,miss=Infinity;
+ const thrust=pursuitLimit*G;
+ for(let t=.25;t<=600;t*=1.09){
+  const half=.5*t*t;
+  const x=r[0]+v[0]*t+a[0]*half,y=r[1]+v[1]*t+a[1]*half,z=r[2]+v[2]*t+a[2]*half;
+  const gap=Math.sqrt(x*x+y*y+z*z)-thrust*half;
+  if(gap<miss){best=[x,y,z];miss=gap;}
+  if(gap<=0)break;
+ }
+ return best;
+}
 export function hunterCommand(g,s){
  if(s.behindSedna)return {throttle:0};
  const h=g.heist,tr=g.tracks[s.id],state=s.pursuit??={},fight=h.phase==='fight';
  const ambush=h.phase==='ambush',special=ambush&&s.id===h.sweaty;
  if(ambush)state.nextReaction=g.time;
  const r=sub(tr.position,s.position),range=len(r),v=sub(tr.velocity,s.velocity);
- const course=add(r,scale(v,Math.min(65,range/1600)));
- if(h.phase==='chase'&&range>cleanShot)return steer(s,course,pursuitLimit/12,false);
+ const chase=h.phase==='chase';
+ const course=chase&&tr.firm?crossingCourse(r,v,tr.acceleration):add(r,scale(v,Math.min(65,range/1600)));
+ // Start traversing before the brief firing window on a high-speed pass.
+ if(chase){
+  const orders=steer(s,course,pursuitLimit/12,false);
+  if(!tr.firm||range>180000)return orders;
+  const aim=predictedIntercept(s,tr);
+  if(!aim.reachable)return orders;
+  return {...orders,aimDirection:aim.direction,aimRange:aim.distance,
+   closePass:range<cleanShot,shot:{size:'fine',dispersion:.008,delay:aim.time*.4}};
+ }
  const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
  c.launch=false;
  if(special){
@@ -197,8 +227,8 @@ export function hunterCommand(g,s){
   }
  }else{
   Object.assign(c,steer(s,course,pursuitLimit/12,false));
-  c.fire=c.fire&&range<(ambush?Infinity:fight?110000:cleanShot)&&g.time>=(s.nextVolley??0);
-  if(c.fire)s.nextVolley=g.time+(ambush?9:fight?18:8);
+  c.fire=c.fire&&range<(ambush?Infinity:110000)&&g.time>=(s.nextVolley??0);
+  if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
    if(!h.remaining)h.remaining=3;

@@ -91,7 +91,8 @@ function tick(g,dt,inputs){
    if(s.id==='player')c=player;
    else{
     if(!s.orders||g.time>=s.decideAt){
-     s.orders=hunterCommand(g,s);s.decideAt=g.time+.15;
+     s.orders=hunterCommand(g,s);
+     s.decideAt=g.time+(s.orders.closePass?0:.15);
     }
     c=s.orders;
    }
@@ -112,7 +113,13 @@ function tick(g,dt,inputs){
   if(s.engineThrust>0)s.emittingUntil=g.time+5;
   if(active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
    launchMissile(g,s,c,s.gunDirection);
-   if(c.fire&&railgunStatus(s,{active,projectileCount:projectileLoad(g.projectiles)}).ready)fire(g,s,c);
+   // During a fast flyby the previous frame's aim is already stale.
+   // Test the actual mount after traversing to this frame's solution.
+   const aligned=c.closePass&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
+   if((c.fire||aligned)&&railgunStatus(s,{active,projectileCount:projectileLoad(g.projectiles)}).ready){
+    fire(g,s,c);
+    if(aligned)s.nextVolley=g.time+8;
+   }
    // Training-only EMP diagnostic is kept as a command, never bound to E (roll).
    if(c.emp&&s.empCooldown<=0){s.empCooldown=20;for(const v of g.ships)v.sensorBlackout=6;g.events.push({time:g.time,type:'emp',owner:s.id});}
   }
