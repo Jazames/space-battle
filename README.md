@@ -17,6 +17,14 @@ If Node is not on PATH, the bundled executable is `C:/Users/James/.cache/codex-r
 
 Publish `dist/` to GitHub Pages or another static host. Relative asset paths support repository subpaths. Babylon, ephemerides, stars, textures and the ship GLB are bundled; gameplay makes no live astronomy requests. Blender sources, videos and reference renders stay outside the distribution. Opening `index.html` as `file://` is unsupported.
 
+### GitHub Pages
+
+1. In the GitHub repository, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+2. Push to `main`. If the first push happened before enabling Pages, open **Actions → Publish Space Battle → Run workflow** and choose `main`.
+3. Copy the deployed site URL from the `github-pages` deployment. Set up an HTTPS redirect at `battle.granket.net` to that full URL, including the repository path and trailing slash. A redirect changes the address shown in the browser.
+
+[Publish Space Battle](.github/workflows/pages.yml) runs the tests and build under Node.js 24 and publishes only `dist/`. Subsequent pushes to `main` repeat this process. The workflow uses GitHub's built-in deployment credentials. No personal access token or custom domain file is needed.
+
 ## Controls
 
 - Mouse: request railgun aim. The actual barrel slews at limited track/elevation speeds; the authored 200-degree track has end stops. White cursor is requested aim; green circle is the current barrel direction and dispersion footprint. Hold Space to fire. Fast-Burn Liner and Heian Maru have two mounts each, and Lonestar has three. All mounts track the same point and take turns firing. The dock shows the next mount and its heat. Each has independent cooling and skips its turn while out of alignment or unavailable.
