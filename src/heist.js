@@ -5,6 +5,9 @@ import {shipModel} from './fleet.js';
 import {orbitalStep} from './orbital.js';
 import {createEnvironment} from './astronomy.js';
 
+// Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
+// Crew tolerances govern sustained flight. The drive still has its full burst range.
+const pilotLimit=5.5,pursuitLimit=4;
 const models=['Sweaty','Lonestar','Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
 const polar=unit([0,-.398,.917]);
 const coast=360;
@@ -41,11 +44,11 @@ export function startHeist(g){
  const [p,...ships]=g.ships;
  g.heist={phase:'intro',clock:0,window:0};
  p.crew=[p.crew[0],p.crew[3]];
- for(const m of p.crew)m.toleranceG=5.5;
+ for(const m of p.crew)m.toleranceG=pilotLimit;
  initializeFlight(p,polar);
  p.throttle=.5/12;
  for(const s of ships){
-  for(const m of s.crew)m.toleranceG=4;
+  for(const m of s.crew)m.toleranceG=pursuitLimit;
   initializeFlight(s,sub(p.position,s.position));
  }
  acquire(g);
@@ -58,7 +61,7 @@ function regroup(g){
  for(const [i,s] of hunters.entries()){
   const eta=s.model==='Sweaty'?18+2*i:45+7*(i%9),t=coast+eta;
   const delta=sub(add(sub(p.position,s.position),scale(p.velocity,eta)),scale(s.velocity,t));
-  const a=scale(unit(delta),s.destroyed?0:Math.min(4*G*s.engines/100,2*len(delta)/(coast*(coast+2*eta))));
+  const a=scale(unit(delta),s.destroyed?0:Math.min(pursuitLimit*G*s.engines/100,2*len(delta)/(coast*(coast+2*eta))));
   for(let j=0;j<coast;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,g.environment.mu,a));
   s.properAcceleration=a;s.engineThrust=s.thrust=len(a);
   s.forward=unit(sub(p.position,s.position));s.up=unit(cross(cross(s.forward,s.up),s.forward));
@@ -96,11 +99,11 @@ export function hunterCommand(g,s){
   }
   if(g.time<s.dodgeUntil){
    const refuge=scale(aftEscape(tr,()=>s.jitter),20000);
-   Object.assign(c,steer(s,add(add(r,refuge),scale(v,15)),4/12,true));
+   Object.assign(c,steer(s,add(add(r,refuge),scale(v,15)),pursuitLimit/12,true));
   }
  }else{
   const course=add(r,scale(v,Math.min(65,range/1600)));
-  Object.assign(c,steer(s,course,4/12,false));
+  Object.assign(c,steer(s,course,pursuitLimit/12,false));
   c.fire=c.fire&&range<(fight?110000:12000)&&g.time>=(s.nextVolley??0);
   if(c.fire)s.nextVolley=g.time+(fight?18:8);
   c.shot.size=fight&&(s.shotsFired||0)%2?'medium':'fine';
@@ -126,7 +129,8 @@ export function heistInput(g,input,dt){
   h.angle=1+Math.random()*2.14;h.forward=p.forward;h.up=p.up;
   p.sensorBlackout=10;
  }
- h.clock+=dt;h.window=Math.max(0,h.window-dt);
+ h.clock+=dt;
+ h.window=h.window>dt+1e-9?h.window-dt:0;
  if(h.phase==='spin'||h.phase==='burn'){
   const t=Math.min(1,h.clock/3),a=h.angle*t*t*(3-2*t);
   p.forward=rotate(h.forward,h.axis,a);p.up=rotate(h.up,h.axis,a);
@@ -151,7 +155,8 @@ export function advanceHeist(g){
  if(h.phase==='fight'){
   for(const e of g.effects){
    if(!['emp','nuclear'].includes(e.type)||e.id<=h.lastBlast||distance(p,{position:e.emissionPosition??e.position})>1e6)continue;
-   h.lastBlast=e.id;h.window=10;p.sensorBlackout=10;
+   h.lastBlast=e.id;
+   if(!h.window){h.window=10;p.sensorBlackout=10;}
   }
  }
  if(h.phase==='burn'){

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
-import {advanceHeist,aftEscape,hunterCommand} from '../src/heist.js';
+import {advanceHeist,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
 import {blast} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
@@ -66,4 +66,19 @@ test('only a nearby pulse opens the ten-second escape, then Leela burns until bl
   step(g,1);assert.equal(snapshot(g).status,'victory');assert.equal(p.engineThrust,0);
   assert.ok(p.crew.every(m=>m.blackout>0));
  }
+});
+
+test('a CHAMP salvo opens one ten-second decision window and late requests do nothing',()=>{
+ const g=setup(),p=g.ships[0],h=g.heist;
+ h.phase='fight';
+ const pulse=()=>{blast(g,p.position,'emp','hunter-1');advanceHeist(g);};
+ pulse();
+ for(let i=0;i<600;i++){
+  if(i===120)pulse();
+  heistInput(g,{},1/60);
+ }
+ assert.equal(h.window,0);
+ heistInput(g,{leela:true},1/60);
+ assert.equal(h.phase,'fight');
+ pulse();assert.equal(h.window,10);
 });
