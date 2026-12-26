@@ -2,7 +2,7 @@ import {createMissile} from '../src/missiles.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
-import {advanceHeist,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
+import {advanceHeist,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
 import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
@@ -25,7 +25,7 @@ test('Sedna has 24 pursuers, a sunward majority and two crew with ordinary overl
  }
  step(g,.1,{player:{proceed:'intro',throttle:.6,targetId:ships[7].id,launch:true,missile:'emp'}});
  assert.ok(p.engineThrust>5.5*G);
- assert.equal(snapshot(g).contacts.length,24);
+ assert.equal(snapshot(g).contacts.length,21);
  assert.equal(g.projectiles[0].targetId,ships[7].id);
  assert.equal(g.projectiles.length,1);
 });
@@ -66,7 +66,7 @@ test('the Snark exposes coasting White Cat to a fresh group with one Sweaty',()=
  assert.equal(g.ships.length,5);
  assert.equal(g.ships.filter(s=>s.model==='Sweaty').length,1);
  assert.equal(p.ammo.nuclear,1);assert.equal(p.hull,85);
- assert.ok(g.time>600&&len(p.position)>7e6);
+ assert.ok(g.time>600&&len(p.position)>4.8e6);
  assert.equal(snapshot(g).contacts.length,4);
  for(const target of g.ships.slice(1))target.sensorBlackout=10;
  step(g,.2);
@@ -179,4 +179,27 @@ test('only destroying Sweaty triggers the final burn and victory',()=>{
  assert.ok(p.engineThrust>50);assert.ok(len(p.velocity)>speed);
  for(let i=0;i<4;i++)step(g,1);
  assert.equal(snapshot(g).status,'victory');
+});
+
+test('coasting after the rescue brings three counter-orbiting Lonestars over the horizon at 30 seconds',()=>{
+ const g=setup(),[p,...fleet]=g.ships,patrol=fleet.filter(s=>s.model==='Lonestar');
+ assert.equal(p.throttle,0);
+ assert.ok(Math.abs(dot(p.position,p.velocity))<1e-6);
+ assert.ok(Math.abs(len(p.velocity)**2-g.environment.mu/len(p.position))<1e-6);
+ assert.equal(patrol.length,3);
+ assert.deepEqual(fleet.filter(s=>!aboveHorizon(p.position,s.position,g.environment.radius)),patrol);
+ for(const s of fleet.slice(3))assert.ok(len(sub(s.position,p.position))>900000);
+ for(let i=0;i<29;i++)step(g,1,{player:{proceed:'intro'}});
+ step(g,.95,{player:{targetId:patrol[0].id}});
+ const before=snapshot(g);
+ assert.equal(before.contacts.length,21);
+ for(const s of patrol){
+  assert.ok(!before.ships.some(c=>c.id===s.id));
+  assert.notEqual(before.contact.id,s.id);
+  assert.equal(s.throttle,0);
+  assert.equal(g.tracks[s.id].firm,false);
+ }
+ step(g,.1);
+ assert.equal(snapshot(g).contacts.length,24);
+ for(const s of patrol)assert.ok(g.heist.contacts[s.id].firm);
 });

@@ -29,7 +29,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const aiScenarios=new Set(['duel','dogfight','tutorial-encounter']);
 export function createGame(scenario='training',options={}){
  const heist=scenario==='sedna-heist';
- if(heist)options={body:'Sedna',altitudeKm:2500};
+ if(heist)options={body:'Sedna',altitudeKm:100};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
  const ships=['player','enemy'].map((id,i)=>({id,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],name:i?'Opponent':'White Cat',position:rotate([0,r,i*(scenario==='dogfight'?PROJECTILE_SPEED*20:30000)]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0]),hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,empCooldown:0,thrust:0,emittingUntil:5,radius:65}));
@@ -195,7 +195,7 @@ export function snapshot(g,viewer='player'){
  const target=tr.id?tr:g.ships.find(s=>s!==own);
  return {id:target.id,model:target.model,name:target.name,position:[...tr.position],velocity:[...tr.velocity],acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  };
- const contact=asContact(tr),contacts=g.heist?Object.values(g.heist.contacts).map(asContact):[contact];
+ const contact=asContact(tr),contacts=g.heist?Object.values(g.heist.contacts).filter(t=>!t.hidden).map(asContact):[contact];
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const projectiles=observedProjectiles(g,own);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});

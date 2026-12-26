@@ -41,7 +41,7 @@ export function surface(canvas){
 }
 export function createMap(canvas,hud,focus,settings){
  const camera={...home},controls=attachOrbitControls(canvas,camera,settings);
- let radius=250000,hits=[],next=0;
+ let radius=250000,hits=[],next=0,opening=false;
  const reset=()=>{controls.reset();Object.assign(camera,home);next=0;};
  document.getElementById('resetMap').onclick=reset;
  canvas.oncontextmenu=e=>e.preventDefault();
@@ -58,6 +58,8 @@ export function createMap(canvas,hud,focus,settings){
  canvas.ondblclick=e=>{const hit=pick(e);if(hit)focus(hit.id);};
  return {reset,draw(s,now){
   if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
+  const wide=['intro','chase'].includes(s.heist?.phase);
+  if(wide!==opening){opening=wide;radius=wide?1800000:250000;}
   next=now+50;hits=[];
   const {ctx:g,w,h}=surface(canvas),cx=w/2,cy=h/2,k=Math.min(cx,cy)/radius;
   const {own,environment:env}=s,project=mapProjection(camera);

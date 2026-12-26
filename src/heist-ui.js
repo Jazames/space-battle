@@ -3,9 +3,9 @@
 export const chapters={
  intro:{
   title:'Act 1 · Break for open sky',
-  text:'“I’m aimed at a high angle now, way above the plane of the ecliptic, headed for the Oort cloud and interstellar space, but that’s okay, I’ve found an opening there in the web of inbound tracks, and I’m punching toward it, flat out and hard, burning enough hydrogen to light a small station, and I’m so close I can smell it.”',
+  text:'“Sedna hangs in the air over us, slightly translucent—a rusty, cratered sphere the size of a geckoball. Around it, a cloud of tiny bright stars, fusion drive flames, marked with distance and acceleration vectors, labels, traces of projected flight paths, countdown timers to firing range.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
-  orders:'Twenty-four ships are closing on White Cat. Put them all astern and open the range for escape. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
+  orders:'Miranda is safely aboard. White Cat is coasting in low orbit over Sedna. Three Lonestar Security ships will clear the horizon in about 30 seconds. Another 21 are closing from farther out. Break orbit and find a course no pursuer can intercept. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
   action:'Take the helm'
  },
  outage:{
@@ -97,7 +97,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:'Act 1 · Put all contacts astern',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  find('span').textContent=({chase:'Act 1 · Escape interception',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
  return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

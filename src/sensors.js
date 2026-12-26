@@ -30,7 +30,7 @@ export function updateSensors(g,dt){
   const targets=g.heist&&own.id==='player'?g.ships.slice(1):[g.ships.find(s=>s.id!==own.id)];
   for(const target of targets){
   const tr=g.heist&&own.id==='player'?g.heist.contacts[target.id]:g.tracks[own.id];
-  if(tr.destroyed)continue;
+  if(tr.destroyed||own.behindSedna||target.behindSedna)continue;
   // After the explosion ends, the match can confirm the result even if
   // onboard instruments never recover. Do not send a fresh sensor reading.
   const notice=g.matchNotices?.[target.id];
