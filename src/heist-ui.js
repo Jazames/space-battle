@@ -5,7 +5,7 @@ export const chapters={
   title:'Act 1 · Break for open sky',
   text:'“Sedna hangs in the air over us, slightly translucent—a rusty, cratered sphere the size of a geckoball. Around it, a cloud of tiny bright stars, fusion drive flames, marked with distance and acceleration vectors, labels, traces of projected flight paths, countdown timers to firing range.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
-  orders:'Miranda is safely aboard. White Cat is coasting in low orbit over Sedna. Three Lonestar Security ships will clear the horizon in about 30 seconds. Another 21 are closing from farther out. Break orbit and find a course no pursuer can intercept. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
+  orders:'Miranda is safely aboard. White Cat is coasting in low orbit over Sedna. Three torch ships will clear the horizon in about 30 seconds. Another 21 are closing from farther out. Break orbit and find a course no pursuer can intercept. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
   action:'Take the helm'
  },
  outage:{
@@ -13,7 +13,7 @@ export const chapters={
   text:'“That, in other words, is when the damn engine cuts out. At first I don’t even register that this is a bad thing. I’m in the zone, thinking I’m invincible, thinking I’m god, so full of myself I’d be laughing out loud if only the crushing weight on my chest would let me, and then, suddenly, that crushing weight is just... gone.”',
   source:'Devon Eriksen · Theft of Fire · Chapter 19',
   orders:'Minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. One ship is launching CHAMP salvos. A direct CHAMP hit permanently disables White Cat. Shoot one down to trigger its EMP. An EMP or nuclear flash can blind the whole formation. Give Leela the helm before the sensors recover.',
-  action:'Resume after six minutes'
+  action:'Resume flight'
  },
  signal:{
   title:'Act 3 · Universal Solution',
@@ -97,7 +97,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:'Act 1 · Escape interception',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  find('span').textContent=({chase:h.remainingKm?'Act 1 · '+h.remainingKm.toLocaleString()+' km to clear':'Act 1 · Escape interception',fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy Sweaty',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
  return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

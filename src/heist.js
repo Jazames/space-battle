@@ -9,11 +9,11 @@ import {createEnvironment} from './astronomy.js';
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
 // Crew tolerances govern sustained flight. The drive still has its full burst range.
 const pilotLimit=5.5,pursuitLimit=4;
-const pursuitCount=24,cleanShot=12000;
+const pursuitCount=36,cleanShot=12000,perimeter=6e6,minimumChase=300;
 const interceptors=['Sweaty','Black-Cat','Tuf-Voyaging','Fast-Burn-Liner'];
 const models=['Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
 const polar=unit([0,-.398,.917]);
-const coast=360;
+
 const distance=(a,b)=>len(sub(a.position,b.position));
 
 export function formation(ships,env){
@@ -38,6 +38,15 @@ export function formation(ships,env){
    ship.position=rotate(scale(polar,radius),normal,angle);
    ship.velocity=rotate(scale(side,-v),normal,angle);
    ship.behindSedna=true;
+   continue;
+  }
+  if(i>=24&&i<pursuitCount){
+   // Two staggered arcs across the anti-solar hemisphere, including the
+   // high-latitude exit. Give the outer group a lead on a sustained dash.
+   const j=i-24,angle=(j%6+.5)*Math.PI/6;
+   const axis=unit(add(rotate(side,polar,angle),scale(polar,j<6?.14:1.4)));
+   ship.position=add(p.position,scale(axis,perimeter-130000*(j%5)));
+   ship.velocity=add(p.velocity,scale(axis,-2600));
    continue;
   }
   const ring=rotate(side,polar,2*Math.PI*(i%8)/8);
@@ -65,7 +74,7 @@ function acquire(g){
 }
 export function startHeist(g){
  const [p,...ships]=g.ships;
- g.heist={phase:'intro',clock:0,window:0};
+ g.heist={phase:'intro',clock:0,window:0,origin:[...p.position]};
  p.crew=[p.crew[0],p.crew[3]];
  for(const m of p.crew)m.toleranceG=pilotLimit;
  initializeFlight(p,p.velocity);
@@ -87,6 +96,14 @@ export function aboveHorizon(a,b,radius){
 }
 function regroup(g){
  const [p,...hunters]=g.ships,h=g.heist;
+ // A longer chase leaves a larger gap. Wait until a vanguard can reach
+ // the coasting ship even when the player held maximum sustained thrust.
+ let coast=360;
+ const live=hunters.filter(s=>!s.destroyed&&s.engines>0);
+ while(coast<3600&&live.filter(s=>{
+  const delta=add(sub(p.position,s.position),scale(sub(p.velocity,s.velocity),coast));
+  return len(delta)<=.5*pursuitLimit*G*s.engines/100*coast**2;
+ }).length<Math.min(5,live.length))coast+=30;
  // Coast under Sedna gravity. Pursuers burn towards a crossing point beyond
  // the outage, bounded by the same thrust available in live flight.
  for(let t=0;t<coast;t++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu,[0,0,0]));
@@ -102,7 +119,7 @@ function regroup(g){
  }
  resetEncounter(g,coast);
  const near=hunters.filter(s=>!s.destroyed&&s.weapons>0&&s.ammo.emp>0).sort((a,b)=>distance(a,p)-distance(b,p));
- h.launcher=(near.find(s=>s.model==='Lonestar')??near[0])?.id;
+ h.launcher=(near.find(s=>s.model==='Lonestar'&&distance(s,p)<500000)??near[0])?.id;
  h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=g.time+5;h.remaining=0;
 }
 function resetEncounter(g,elapsed){
@@ -274,7 +291,8 @@ export function advanceHeist(g){
   const sternChase=hunters.every(s=>s.destroyed||(
    dot(sub(p.position,s.position),p.velocity)>0&&
    dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0));
-  const clear=outward&&(sternChase||!hunters.some(s=>canIntercept(p,s)));
+  h.remainingKm=Math.max(0,Math.ceil((perimeter-distance(p,{position:h.origin}))/1000));
+  const clear=outward&&h.clock>=minimumChase&&h.remainingKm===0&&(sternChase||!hunters.some(s=>canIntercept(p,s)));
   h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
   if(!h.intact)h.phase='defeat';
   else if(clear&&!p.sensorBlackout){

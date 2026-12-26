@@ -59,7 +59,7 @@ export function createMap(canvas,hud,focus,settings){
  return {reset,draw(s,now){
   if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
   const wide=['intro','chase'].includes(s.heist?.phase);
-  if(wide!==opening){opening=wide;radius=wide?1800000:250000;}
+  if(wide!==opening){opening=wide;radius=wide?6500000:250000;}
   next=now+50;hits=[];
   const {ctx:g,w,h}=surface(canvas),cx=w/2,cy=h/2,k=Math.min(cx,cy)/radius;
   const {own,environment:env}=s,project=mapProjection(camera);

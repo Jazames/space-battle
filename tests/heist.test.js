@@ -8,13 +8,14 @@ import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
 
 const setup=()=>createGame('sedna-heist',{body:'Earth',models:{player:'Lonestar'}});
-test('Sedna has 24 pursuers, a sunward majority and two crew with ordinary overload mechanics',()=>{
+test('Sedna has 36 pursuers, an outer cordon and two crew with ordinary overload mechanics',()=>{
  const g=setup(),[p,...ships]=g.ships;
  assert.equal(g.environment.body,'Sedna');
  assert.equal(p.model,'white-cat');
- assert.equal(ships.length,24);
+ assert.equal(ships.length,36);
  assert.deepEqual(new Set(ships.map(s=>s.model)),new Set(['Fast-Burn-Liner','Lonestar','Tuf-Voyaging','Black-Cat']));
- assert.ok(ships.filter(s=>dot(sub(s.position,p.position),g.environment.sunDirection)>0).length>12);
+ assert.ok(ships.slice(0,24).filter(s=>dot(sub(s.position,p.position),g.environment.sunDirection)>0).length>12);
+ assert.ok(ships.slice(24).every(s=>len(sub(s.position,p.position))>5e6&&dot(sub(s.position,p.position),g.environment.sunDirection)<0));
  assert.deepEqual(p.crew.map(m=>m.name),['Pilot','Ship’s doctor']);
  step(g,.1);assert.equal(g.time,0);
  for(const s of g.ships){
@@ -25,14 +26,14 @@ test('Sedna has 24 pursuers, a sunward majority and two crew with ordinary overl
  }
  step(g,.1,{player:{proceed:'intro',throttle:.6,targetId:ships[7].id,launch:true,missile:'emp'}});
  assert.ok(p.engineThrust>5.5*G);
- assert.equal(snapshot(g).contacts.length,21);
+ assert.equal(snapshot(g).contacts.length,33);
  assert.equal(g.projectiles[0].targetId,ships[7].id);
  assert.equal(g.projectiles.length,1);
 });
 function clearFleet(){
  const g=setup(),[p,...ships]=g.ships;
- g.heist.phase='chase';g.heist.clock=45;
- p.position=add(p.position,scale(p.forward,1e6));p.velocity=scale(p.forward,8000);
+ g.heist.phase='chase';g.heist.clock=500;
+ p.position=add(p.position,scale(p.forward,6.1e6));p.velocity=scale(p.forward,8000);
  for(const s of ships){
   s.position=sub(p.position,scale(p.forward,150000));
   s.velocity=scale(p.forward,5000);
@@ -195,7 +196,7 @@ test('coasting after the rescue brings three counter-orbiting Lonestars over the
  for(let i=0;i<29;i++)step(g,1,{player:{proceed:'intro'}});
  step(g,.95,{player:{targetId:patrol[0].id}});
  const before=snapshot(g);
- assert.equal(before.contacts.length,21);
+ assert.equal(before.contacts.length,33);
  for(const s of patrol){
   assert.ok(!before.ships.some(c=>c.id===s.id));
   assert.notEqual(before.contact.id,s.id);
@@ -203,7 +204,7 @@ test('coasting after the rescue brings three counter-orbiting Lonestars over the
   assert.equal(g.tracks[s.id].firm,false);
  }
  step(g,.1);
- assert.equal(snapshot(g).contacts.length,24);
+ assert.equal(snapshot(g).contacts.length,36);
  for(const s of patrol)assert.ok(g.heist.contacts[s.id].firm);
 });
 
@@ -224,4 +225,13 @@ test('a bound orbit does not win even if no pursuer can intercept',()=>{
  for(const s of g.ships.slice(1))s.weapons=0;
  advanceHeist(g);
  assert.equal(g.heist.phase,'chase');
+});
+
+test('Act 1 needs both five minutes and clearance of the outer cordon',()=>{
+ const g=clearFleet(),h=g.heist,p=g.ships[0];
+ h.clock=299.99;advanceHeist(g);assert.equal(h.phase,'chase');
+ h.clock=600;p.position=sub(p.position,scale(p.forward,110000));
+ advanceHeist(g);assert.equal(h.phase,'chase');
+ p.position=add(p.position,scale(p.forward,110000));
+ advanceHeist(g);assert.equal(h.phase,'outage');
 });
