@@ -1,4 +1,4 @@
-import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight} from './flight.js';
+import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots} from './flight.js';
 import {steer} from './ai-navigation.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
@@ -41,7 +41,11 @@ export function formation(ships,env){
    continue;
   }
   const ring=rotate(side,polar,2*Math.PI*(i%8)/8);
-  const axis=i<18?unit(add(sun,add(scale(ring,.55),scale(polar,(i%5-2)*.16)))):unit(add(ring,scale(polar,i%2?.7:-.35)));
+  // A distant picket covers a straight prograde dash. Turning out of
+  // the orbital plane can spoil its intercept before White Cat passes it.
+  const axis=i===16?unit(add(side,scale(polar,.08))):
+   i<18?unit(add(sun,add(scale(ring,.55),scale(polar,(i%5-2)*.16)))):
+   unit(add(ring,scale(polar,i%2?.7:-.35)));
   const range=950000+(i*73913)%740000;
   const position=add(p.position,scale(axis,range));
   const velocity=add(p.velocity,scale(unit(sub(add(p.position,scale(polar,range*.55)),position)),850+i%6*195));
@@ -217,6 +221,26 @@ export function heistInput(g,input,dt){
  }
  return input;
 }
+// A hunter can move up to 1/2 b t² from its inertial track in any
+// direction. Expand that sphere by its firing range and solve for contact
+// with White Cat's sustained burn, assuming common local gravity.
+export function canIntercept(player,hunter){
+ if(hunter.destroyed||hunter.weapons<=0)return false;
+ const r=sub(player.position,hunter.position),v=sub(player.velocity,hunter.velocity);
+ if(len(r)<=cleanShot)return true;
+ const a=scale(player.forward,Math.min(pilotLimit*G,player.engineThrust??0));
+ const b=Math.min(pursuitLimit,12*hunter.engines/100*hunter.damage.thrustLimit)*G;
+ const coefficients=[
+  dot(r,r)-cleanShot**2,
+  2*dot(r,v),
+  dot(v,v)+dot(r,a)-cleanShot*b,
+  dot(v,a),
+  (dot(a,a)-b*b)/4
+ ];
+ if(coefficients.at(-1)<0)return true;
+ return futureRoots(coefficients).length>0;
+}
+
 export function advanceHeist(g){
  const h=g.heist,p=g.ships[0];
  // Physical CHAMP contact overrides even an open escape window.
@@ -246,10 +270,14 @@ export function advanceHeist(g){
    g.tracks[s.id]=track(p,g.time);
   }
   const outward=dot(p.position,p.velocity)>0&&dot(p.velocity,p.velocity)>2*g.environment.mu/len(p.position);
-  const clear=g.ships.slice(1).every(s=>s.destroyed||(dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0&&dot(sub(p.position,s.position),p.velocity)>0));
+  const hunters=g.ships.slice(1);
+  const sternChase=hunters.every(s=>s.destroyed||(
+   dot(sub(p.position,s.position),p.velocity)>0&&
+   dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0));
+  const clear=outward&&(sternChase||!hunters.some(s=>canIntercept(p,s)));
   h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
   if(!h.intact)h.phase='defeat';
-  else if(outward&&clear&&!p.sensorBlackout&&h.clock>=150){
+  else if(clear&&!p.sensorBlackout){
    h.phase='outage';p.throttle=p.thrust=p.engineThrust=0;p.properAcceleration=[0,0,0];
   }
  }

@@ -76,13 +76,9 @@ function slew(s,gun,desired,up,right,dt){
  gun.gunDirection=unit(add(scale(s.forward,Math.cos(gun.gunElevation)),scale(add(scale(up,Math.cos(gun.gunAzimuth)),scale(right,Math.sin(gun.gunAzimuth))),Math.sin(gun.gunElevation))));
  gun.gunError=Math.acos(clamp(dot(desired,gun.gunDirection),-1,1));
 }
-export function predictedIntercept(own,track,speed=RAILGUN_SPEED){
- const origin=muzzlePosition(own),r=sub(track.position,origin),v=sub(track.velocity,own.velocity);
- // A round inherits launch velocity, then falls freely: the firing ship's
- // continued engine acceleration has no effect on it.
- const a=sub(track.acceleration||[0,0,0],own.gravity||[0,0,0]);
- // |r + vt + at�/2|� = speed� t�. Isolate roots between derivative
- // extrema, then bisect; fixed-point iteration can diverge for fast targets.
+// Positive flight times for projectile and powered pursuit forecasts.
+// Coefficients are supplied in ascending powers of time.
+export function futureRoots(coefficients){
  const evaluate=(coeff,t)=>coeff.reduceRight((sum,c)=>sum*t+c,0);
  function roots(coeff,maximum){
   while(coeff.length>1&&coeff.at(-1)===0)coeff.pop();
@@ -102,13 +98,22 @@ export function predictedIntercept(own,track,speed=RAILGUN_SPEED){
   }
   return found.sort((x,y)=>x-y);
  }
- const coefficients=[dot(r,r),2*dot(r,v),dot(v,v)+dot(r,a)-speed*speed,dot(v,a),.25*dot(a,a)];
  while(coefficients.length>1&&coefficients.at(-1)===0)coefficients.pop();
  // Fujiwara's polynomial root bound covers every finite solution, rather than
  // truncating the forecast at a fixed number of seconds.
  const degree=coefficients.length-1,leading=Math.abs(coefficients.at(-1));
  const horizon=degree?2*Math.max(...coefficients.slice(0,-1).map((c,i)=>Math.pow(Math.abs(c)/leading,1/(degree-i)))):0;
- const times=Number.isFinite(horizon)?roots(coefficients,horizon).filter(t=>t>1e-8):[];
+ return Number.isFinite(horizon)?roots(coefficients,horizon).filter(t=>t>1e-8):[];
+}
+export function predictedIntercept(own,track,speed=RAILGUN_SPEED){
+ const origin=muzzlePosition(own),r=sub(track.position,origin),v=sub(track.velocity,own.velocity);
+ // A round inherits launch velocity, then falls freely: the firing ship's
+ // continued engine acceleration has no effect on it.
+ const a=sub(track.acceleration||[0,0,0],own.gravity||[0,0,0]);
+ // |r + vt + at�/2|� = speed� t�. Isolate roots between derivative
+ // extrema, then bisect; fixed-point iteration can diverge for fast targets.
+ const coefficients=[dot(r,r),2*dot(r,v),dot(v,v)+dot(r,a)-speed*speed,dot(v,a),.25*dot(a,a)];
+ const times=futureRoots(coefficients);
  const reachable=times.length>0,time=reachable?times[0]:null;
  if(!reachable)return {time:null,direction:unit(r),position:[...track.position],targetPosition:null,distance:null,reachable:false};
  const relative=add(r,add(scale(v,time),scale(a,.5*time*time)));

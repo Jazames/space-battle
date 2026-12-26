@@ -2,7 +2,7 @@ import {createMissile} from '../src/missiles.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
-import {advanceHeist,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
+import {advanceHeist,canIntercept,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
 import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
@@ -31,9 +31,12 @@ test('Sedna has 24 pursuers, a sunward majority and two crew with ordinary overl
 });
 function clearFleet(){
  const g=setup(),[p,...ships]=g.ships;
- g.heist.phase='chase';g.heist.clock=151;
+ g.heist.phase='chase';g.heist.clock=45;
  p.position=add(p.position,scale(p.forward,1e6));p.velocity=scale(p.forward,8000);
- for(const s of ships)s.velocity=scale(p.forward,5000);
+ for(const s of ships){
+  s.position=sub(p.position,scale(p.forward,150000));
+  s.velocity=scale(p.forward,5000);
+ }
  return g;
 }
 test('escape requires intact sensors and drive, advances the coast and regroups interceptors',()=>{
@@ -202,4 +205,23 @@ test('coasting after the rescue brings three counter-orbiting Lonestars over the
  step(g,.1);
  assert.equal(snapshot(g).contacts.length,24);
  for(const s of patrol)assert.ok(g.heist.contacts[s.id].firm);
+});
+
+test('escape depends on intercept reach, even with a ship ahead of White Cat',()=>{
+ const g=clearFleet(),[p,s]=g.ships;
+ p.engineThrust=5.5*G;
+ s.position=add(p.position,scale(p.forward,150000));
+ assert.equal(canIntercept(p,s),true);
+ advanceHeist(g);assert.equal(g.heist.phase,'chase');
+ s.position=add(s.position,scale(p.up,200000));
+ assert.ok(dot(sub(s.position,p.position),p.velocity)>0);
+ assert.equal(canIntercept(p,s),false);
+ advanceHeist(g);assert.equal(g.heist.phase,'outage');
+});
+
+test('a bound orbit does not win even if no pursuer can intercept',()=>{
+ const g=setup();g.heist.phase='chase';
+ for(const s of g.ships.slice(1))s.weapons=0;
+ advanceHeist(g);
+ assert.equal(g.heist.phase,'chase');
 });
