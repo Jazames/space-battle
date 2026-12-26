@@ -1,6 +1,7 @@
 import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight} from './flight.js';
 import {steer} from './ai-navigation.js';
-import {STANDARD_GRAVITY as G} from './crew.js';
+import {advanceBattery} from './railgun.js';
+import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
 import {shipModel} from './fleet.js';
 import {orbitalStep} from './orbital.js';
 import {createEnvironment} from './astronomy.js';
@@ -8,7 +9,9 @@ import {createEnvironment} from './astronomy.js';
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
 // Crew tolerances govern sustained flight. The drive still has its full burst range.
 const pilotLimit=5.5,pursuitLimit=4;
-const models=['Sweaty','Lonestar','Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
+const pursuitCount=24;
+const interceptors=['Sweaty','Black-Cat','Tuf-Voyaging','Fast-Burn-Liner'];
+const models=['Lonestar','Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
 const polar=unit([0,-.398,.917]);
 const coast=360;
 const distance=(a,b)=>len(sub(a.position,b.position));
@@ -20,8 +23,9 @@ export function formation(ships,env){
  p.velocity=scale(polar,220);
  p.model='white-cat';p.name='White Cat';
  const side=unit(cross(polar,sun));
- for(let i=0;i<24;i++){
-  const model=shipModel(models[i%models.length]);
+ // Initialize the separate Act 3 group through the normal ship factory.
+ for(let i=0;i<pursuitCount+interceptors.length;i++){
+  const model=shipModel(i<pursuitCount?models[i%models.length]:interceptors[i-pursuitCount]);
   const ring=rotate(side,polar,2*Math.PI*(i%8)/8);
   const axis=i<16?unit(add(sun,add(scale(ring,.55),scale(polar,(i%5-2)*.36)))):unit(add(ring,scale(polar,i%2?.7:-.65)));
   const range=i<3?95000+i*27000:240000+(i*73913)%510000;
@@ -36,6 +40,7 @@ function track(s,time){
 }
 function acquire(g){
  const [player,...ships]=g.ships;
+ g.tracks={};
  g.heist.contacts=Object.fromEntries(ships.map(s=>[s.id,track(s,g.time)]));
  for(const s of ships)g.tracks[s.id]=track(player,g.time);
  g.tracks.player=g.heist.contacts[ships.find(s=>!s.destroyed)?.id??ships[0].id];
@@ -51,6 +56,7 @@ export function startHeist(g){
   for(const m of s.crew)m.toleranceG=pursuitLimit;
   initializeFlight(s,sub(p.position,s.position));
  }
+ g.heist.reserve=g.ships.splice(-interceptors.length);
  acquire(g);
 }
 function regroup(g){
@@ -59,7 +65,7 @@ function regroup(g){
  // the outage, bounded by the same thrust available in live flight.
  for(let t=0;t<coast;t++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu,[0,0,0]));
  for(const [i,s] of hunters.entries()){
-  const eta=s.model==='Sweaty'?18+2*i:45+7*(i%9),t=coast+eta;
+  const eta=i===0?18:45+7*(i%9),t=coast+eta;
   const delta=sub(add(sub(p.position,s.position),scale(p.velocity,eta)),scale(s.velocity,t));
   const a=scale(unit(delta),s.destroyed?0:Math.min(pursuitLimit*G*s.engines/100,2*len(delta)/(coast*(coast+2*eta))));
   for(let j=0;j<coast;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,g.environment.mu,a));
@@ -67,15 +73,51 @@ function regroup(g){
   s.forward=unit(sub(p.position,s.position));s.up=unit(cross(cross(s.forward,s.up),s.forward));
   s.nextVolley=g.time+coast+7+i*1.4;
  }
- g.time+=coast;
+ resetEncounter(g,coast);
+ const near=hunters.filter(s=>!s.destroyed&&s.weapons>0&&s.ammo.emp>0).sort((a,b)=>distance(a,p)-distance(b,p));
+ h.launcher=(near.find(s=>s.model==='Lonestar')??near[0])?.id;
+ h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=g.time+5;h.remaining=0;
+}
+function resetEncounter(g,elapsed){
+ g.time+=elapsed;
+ g.status='active';g.matchNotices={};g.shotSpecs={};g.shotCheckpoints={};g.cloudErrors={};
+ g.heist.sampleAt=0;
  const {body,date,altitudeKm}=g.environment;
  g.environment=createEnvironment({body,date,altitudeKm},Math.floor(g.time));
  g.history=[];g.projectileHistory=[];g.projectiles=[];g.weaponSignals=[];g.effects=[];g.events=[];
  for(const s of g.ships){s.sensorBlackout=0;s.railgunAlerts=[];s.missileCooldown=0;delete s.orders;delete s.pursuit;}
  acquire(g);
- const near=hunters.filter(s=>!s.destroyed).sort((a,b)=>distance(a,p)-distance(b,p));
- h.sweaty=near.find(s=>s.model==='Sweaty'&&distance(s,p)<distance(near[0],p)*2)?.id??near[0]?.id;
- h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=g.time+5;h.remaining=0;
+}
+function ambush(g){
+ const h=g.heist,p=g.ships[0],elapsed=600;
+ // Keep the actual velocity imparted by Leela. Stage the intercept around
+ // the resulting orbit instead of teleporting the player to a fixed point.
+ for(let i=0;i<elapsed;i++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu));
+ updateCrew(p,elapsed);advanceBattery(p,elapsed);
+ p.cooldown=p.empCooldown=0;
+ p.damage.heat=Math.max(0,p.damage.heat-elapsed*5*p.damage.systems.cooling*p.damage.coolant/10000);
+ const flight=unit(p.velocity);
+ const side=unit(cross(flight,Math.abs(flight[1])<.9?[0,1,0]:[1,0,0]));
+ g.ships=[p,...h.reserve];delete h.reserve;
+ for(const [i,s] of g.ships.slice(1).entries()){
+  const direction=i===0?aftEscape(p,()=>.5):unit(add(scale(flight,.4),rotate(side,flight,i*2*Math.PI/3)));
+  s.position=add(p.position,scale(direction,i===0?35000:60000+12000*i));
+  s.velocity=sub(p.velocity,scale(direction,250+i*100));
+  initializeFlight(s,scale(direction,-1));
+  s.nextVolley=g.time+elapsed+6+i*3;
+ }
+ const boss=g.ships[1];boss.name='Sweaty';
+ h.phase='ambush';h.clock=0;h.sweaty=boss.id;h.launcher=null;
+ resetEncounter(g,elapsed);
+ refreshSnark(g);
+}
+// The Snark supplies exact state even when White Cat coasts or sensors fail.
+// Only the pursuers receive it. White Cat still needs its own instruments.
+function refreshSnark(g){
+ const p=g.ships[0];
+ for(const s of g.ships.slice(1)){
+  g.tracks[s.id]={...track(p,g.time),uncertainty:0,rangeKnown:true,observed:{guns:[{gunAzimuth:p.gunAzimuth}]}};
+ }
 }
 export function aftEscape(track,random=Math.random){
  // White Cat's 200° carriage leaves a gap around -right, outside the
@@ -87,7 +129,8 @@ export function aftEscape(track,random=Math.random){
 }
 export function hunterCommand(g,s){
  const h=g.heist,tr=g.tracks[s.id],state=s.pursuit??={},fight=h.phase==='fight';
- const special=fight&&s.id===h.sweaty;
+ const ambush=h.phase==='ambush',special=ambush&&s.id===h.sweaty;
+ if(ambush)state.nextReaction=g.time;
  const r=sub(tr.position,s.position),range=len(r),v=sub(tr.velocity,s.velocity);
  const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
  c.launch=false;
@@ -104,10 +147,10 @@ export function hunterCommand(g,s){
  }else{
   const course=add(r,scale(v,Math.min(65,range/1600)));
   Object.assign(c,steer(s,course,pursuitLimit/12,false));
-  c.fire=c.fire&&range<(fight?110000:12000)&&g.time>=(s.nextVolley??0);
-  if(c.fire)s.nextVolley=g.time+(fight?18:8);
-  c.shot.size=fight&&(s.shotsFired||0)%2?'medium':'fine';
-  if(fight&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
+  c.fire=c.fire&&range<(ambush?Infinity:fight?110000:12000)&&g.time>=(s.nextVolley??0);
+  if(c.fire)s.nextVolley=g.time+(ambush?9:fight?18:8);
+  c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
+  if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&g.time>=h.nextSalvo&&range<500000){
    if(!h.remaining)h.remaining=3;
    c.launch=true;c.missile='emp';h.nextSalvo=g.time+(--h.remaining?2:45);
   }
@@ -119,7 +162,12 @@ export function heistInput(g,input,dt){
  const h=g.heist,p=g.ships[0];
  if(h.phase==='intro'&&input.proceed==='intro')h.phase='chase';
  if(h.phase==='outage'&&input.proceed==='outage')regroup(g);
- if(['intro','outage','victory','defeat'].includes(h.phase))return null;
+ if(h.phase==='signal'&&input.proceed==='signal')ambush(g);
+ if(['intro','outage','signal','victory','defeat'].includes(h.phase))return null;
+ if(h.phase==='escape'){
+  flyClear(g,dt);
+  return null;
+ }
  const chosen=h.contacts[input.targetId];
  if(chosen&&!chosen.destroyed)g.tracks.player=chosen;
  if(g.tracks.player.destroyed)g.tracks.player=Object.values(h.contacts).find(t=>!t.destroyed)??g.tracks.player;
@@ -150,6 +198,17 @@ export function advanceHeist(g){
   return;
  }
  if(p.destroyed||p.crew[0].health<=0||p.engines<=0||p.damage.fusion.state!=='online'){h.phase='defeat';return;}
+ if(h.phase==='ambush'){
+  refreshSnark(g);
+  if(g.ships.find(s=>s.id===h.sweaty).destroyed){
+   h.phase='escape';h.clock=0;h.forward=p.forward;h.up=p.up;
+   const away=unit(p.position),axis=cross(p.forward,away);
+   h.axis=len(axis)>1e-6?unit(axis):p.up;
+   h.angle=Math.acos(Math.max(-1,Math.min(1,dot(p.forward,away))));
+   g.projectiles=[];g.projectileHistory=[];g.weaponSignals=[];
+   Object.assign(h.contacts[h.sweaty],{destroyed:true,firm:false,hull:0,thrust:0});
+  }
+ }
  if(h.phase==='chase'){
   const outward=dot(p.position,p.velocity)>0&&dot(p.velocity,p.velocity)>2*g.environment.mu/len(p.position);
   const clear=g.ships.slice(1).every(s=>s.destroyed||(dot(sub(p.position,s.position),sub(p.velocity,s.velocity))>0&&dot(sub(p.position,s.position),p.velocity)>0));
@@ -170,7 +229,26 @@ export function advanceHeist(g){
   if(h.clock>9){h.phase='defeat';return;}
   if(p.engineThrust>0)h.burning=true;
   if(h.burning&&p.blackout>0){
-   p.engineThrust=p.throttle=p.thrust=0;p.properAcceleration=[0,0,0];h.phase='victory';
+   p.engineThrust=p.throttle=p.thrust=0;p.properAcceleration=[0,0,0];h.phase='signal';h.clock=0;
   }
  }
+}
+
+
+// Sweaty's destruction ends combat. Leela turns out of the formation and
+// spends the short concealment from the core flash building outward speed.
+function flyClear(g,dt){
+ const p=g.ships[0],h=g.heist;
+ h.clock+=dt;g.time+=dt;
+ const t=Math.min(1,h.clock/2),angle=h.angle*t*t*(3-2*t);
+ p.forward=rotate(h.forward,h.axis,angle);p.up=rotate(h.up,h.axis,angle);
+ p.driveMode='fusion';p.throttle=t===1?pilotLimit/12:0;
+ p.engineThrust=p.thrust=p.throttle*12*G*p.damage.thrustLimit*p.engines/100;
+ p.properAcceleration=scale(p.forward,p.thrust);
+ Object.assign(p,orbitalStep(p.position,p.velocity,dt,g.environment.mu,p.properAcceleration));
+ for(const c of Object.values(h.contacts)){
+  c.position=add(c.position,scale(c.velocity,dt));c.firm=false;
+ }
+ g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
+ if(h.clock>=7)h.phase='victory';
 }

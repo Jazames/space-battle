@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
 import {advanceHeist,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
-import {blast} from '../src/combat.js';
+import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
 
@@ -13,7 +13,7 @@ test('Sedna has 24 pursuers, a sunward majority and two crew with ordinary overl
  assert.equal(g.environment.body,'Sedna');
  assert.equal(p.model,'white-cat');
  assert.equal(ships.length,24);
- assert.deepEqual(new Set(ships.map(s=>s.model)),new Set(['Fast-Burn-Liner','Lonestar','Tuf-Voyaging','Black-Cat','Sweaty']));
+ assert.deepEqual(new Set(ships.map(s=>s.model)),new Set(['Fast-Burn-Liner','Lonestar','Tuf-Voyaging','Black-Cat']));
  assert.ok(ships.filter(s=>dot(sub(s.position,p.position),g.environment.sunDirection)>0).length>12);
  assert.deepEqual(p.crew.map(m=>m.name),['Pilot','Ship’s doctor']);
  step(g,.1);assert.equal(g.time,0);
@@ -44,7 +44,38 @@ test('escape requires intact sensors and drive, advances the coast and regroups 
  step(g,.1);assert.equal(g.time,0);
  step(g,.1,{player:{proceed:'outage',throttle:0}});
  assert.ok(g.time>360);assert.equal(g.heist.phase,'fight');
- assert.ok(g.ships.some(s=>s.id===g.heist.sweaty));
+ assert.equal(g.heist.sweaty,undefined);
+ const launcher=g.ships.find(s=>s.id===g.heist.launcher);
+ assert.equal(launcher.model,'Lonestar');
+ for(const s of g.ships.slice(1)){
+  g.heist.nextSalvo=0;
+  g.tracks[s.id].position=add(s.position,[0,10000,0]);
+  assert.equal(hunterCommand(g,s).launch,s===launcher);
+ }
+});
+function ambush(){
+ const g=setup(),p=g.ships[0];
+ g.heist.phase='signal';p.ammo.nuclear=1;p.hull=85;
+ p.velocity=scale(p.forward,8000);
+ step(g,.1,{player:{proceed:'signal'}});
+ return g;
+}
+test('the Snark exposes coasting White Cat to a fresh group with one Sweaty',()=>{
+ const g=ambush(),p=g.ships[0];
+ assert.equal(g.heist.phase,'ambush');
+ assert.equal(g.ships.length,5);
+ assert.equal(g.ships.filter(s=>s.model==='Sweaty').length,1);
+ assert.equal(p.ammo.nuclear,1);assert.equal(p.hull,85);
+ assert.ok(g.time>600&&len(p.position)>7e6);
+ assert.equal(snapshot(g).contacts.length,4);
+ for(const target of g.ships.slice(1))target.sensorBlackout=10;
+ step(g,.2);
+ for(const target of g.ships.slice(1)){
+  const tr=g.tracks[target.id];
+  assert.deepEqual(tr.position,p.position);assert.deepEqual(tr.velocity,p.velocity);
+  assert.equal(tr.uncertainty,0);assert.ok(tr.firm);
+  assert.equal(hunterCommand(g,target).launch,false);
+ }
  const s=g.ships.find(s=>s.id===g.heist.sweaty);
  s.railgunAlerts=[{owner:'player',id:1,arrivalAt:g.time+3}];
  const c=hunterCommand(g,s);assert.equal(c.launch,false);assert.ok(c.evading);
@@ -64,7 +95,9 @@ test('only a nearby pulse opens the ten-second escape, then Leela burns until bl
   const before=[...p.forward];
   step(g,1,{player:{leela:true}});assert.equal(h.phase,'spin');assert.ok(len(sub(before,p.forward))>.1);
   step(g,1);step(g,1);step(g,.3);assert.ok(p.thrust>8*G);
-  step(g,1);assert.equal(snapshot(g).status,'victory');assert.equal(p.engineThrust,0);
+  step(g,1);assert.equal(snapshot(g).status,'active');assert.equal(p.engineThrust,0);
+  assert.equal(h.phase,'signal');
+  const time=g.time;step(g,1);assert.equal(g.time,time);
   assert.ok(p.crew.every(m=>m.blackout>0));
  }
 });
@@ -129,4 +162,18 @@ test('direct CHAMP impact permanently disables the player even during an escape 
  for(let i=0;i<12;i++)step(g,1,{player:{leela:true,throttle:1,fire:true}});
  assert.equal(g.heist.phase,'defeat');
  assert.deepEqual([p.engines,p.weapons,p.sensors,p.thrust,p.damage.powerAvailable],[0,0,0,0,0]);
+});
+
+test('only destroying Sweaty triggers the final burn and victory',()=>{
+ const g=ambush(),p=g.ships[0],h=g.heist;
+ destroy(g,g.ships[2],'player');step(g,.1);
+ assert.equal(h.phase,'ambush');assert.equal(h.window,0);
+ assert.equal(snapshot(g).status,'active');
+ const speed=len(p.velocity);
+ destroy(g,g.ships.find(s=>s.id===h.sweaty),'player');step(g,.1);
+ assert.equal(h.phase,'escape');assert.equal(snapshot(g).status,'active');
+ for(let i=0;i<4;i++)step(g,1);
+ assert.ok(p.engineThrust>50);assert.ok(len(p.velocity)>speed);
+ for(let i=0;i<4;i++)step(g,1);
+ assert.equal(snapshot(g).status,'victory');
 });
