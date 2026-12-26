@@ -11,3 +11,21 @@
 .ship-picker img{width:100%;height:clamp(94px,23vh,220px);object-fit:contain;background:#070f16;border:1px solid #33545f;border-radius:4px}
 .ship-picker small{color:#b3c8cd;font-size:12px}
 @media(max-width:510px){.ship-picker{grid-template-columns:1fr}#mainMenu{padding:14px}}
+
+.heist-cut::after{content:"";position:fixed;inset:0;z-index:39;background:black;animation:heist-fade .65s ease-in forwards}
+@keyframes heist-fade{from{opacity:0}to{opacity:1}}
+#heist[hidden],#heist [hidden]{display:none}
+.heist-page{position:fixed;inset:0;z-index:40;background:radial-gradient(ellipse at 70% 10%,#173546e6,#020912fa 75%);display:grid;place-items:center;overflow:auto;padding:20px}
+.heist-page section{width:min(590px,90vw);border-top:2px solid #80e5db;background:#071723f5;padding:clamp(18px,4vw,44px);box-shadow:0 22px 80px #0008}
+.heist-page h1{font:500 clamp(28px,4vw,42px) system-ui;margin:12px 0;color:#e4f8f5}
+.heist-page blockquote{font:italic 20px/1.52 Georgia,serif;color:#ffe0b7;margin:22px 0 10px}
+.heist-page small{color:#9eb4c3}
+.heist-page p{font:15px/1.6 system-ui;margin:24px 0}
+.heist-orders,#heist [data-leela]{position:fixed;z-index:13;background:#061623ee;border:1px solid #426375;color:#bcece7;font:13px system-ui}
+.heist-orders{top:54px;left:50%;transform:translateX(-50%);padding:5px 10px;white-space:nowrap}
+.heist-orders button{padding:4px 8px;margin-left:7px}
+#heist [data-leela]{right:16px;top:36%;padding:20px;width:244px;white-space:normal;font:bold 16px/1.5 system-ui;color:#071821;background:#ffcc89;border-color:white}
+#heist [data-leela] strong{font:22px monospace}
+.heist-camera #bridge #combat,.heist-camera #bridge #scene{display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:12;background:#02060c;pointer-events:none}
+.heist-camera #scene>:not(#space),.heist-camera #contactCards,.heist-camera header,.heist-camera footer{visibility:hidden}
+.heist-camera .heist-orders{font:16px monospace;letter-spacing:2px;color:#ffcd8f}

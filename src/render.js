@@ -1,4 +1,4 @@
-import {FLEET,hasCatHull} from './fleet.js';
+import {FLEET,hasCatHull,shipModel} from './fleet.js';
 import {createImpactSparks} from './impact-sparks.js';
 import {createFlightCamera} from './flight-camera.js';
 import {createFragmentRenderer} from './fragment-renderer.js';
@@ -61,10 +61,33 @@ export function createRenderer(canvas,settings){
  const stars=createStarfield(scene);stars.ready.catch(error=>console.error('Real star catalog failed to load',error));
 
  const marker=B.MeshBuilder.CreateSphere('contact beacon',{diameter:70,segments:12},scene),mm=new B.StandardMaterial('contact marker',scene);mm.useLogarithmicDepth=true;mm.emissiveColor=new B.Color3(1,.35,.15);marker.material=mm;marker.renderingGroupId=2;const fragments=createFragmentRenderer(scene,mm);
+ const escorts=new Map();
  const bullets=new Map();let last=null,viewShip=null;
  function resetView(){flightCamera.reset();sparks.update([],0,[0,0,0]);fragments.update([],[0,0,0]);viewShip=null;last=null;camera.alpha=-Math.PI/2;camera.beta=1.30;camera.radius=600;camera.upVector=new B.Vector3(0,1,0);camera.setTarget(new B.Vector3(0,0,110));for(const key of ['inertialAlphaOffset','inertialBetaOffset','inertialRadiusOffset','inertialPanningX','inertialPanningY'])camera[key]=0;for(const mesh of bullets.values())mesh.dispose();bullets.clear();}
  function render(s){if(!s)return;if(!own)setFleet();if(viewShip!==s.own.id){viewShip=s.own.id;flightCamera.reset();}flightCamera.update(s.own);last=s;rcsPlumes?.update(s.own.rcs,s.time);const origin=s.own.position;const relative=p=>new B.Vector3(p[0]-origin[0],p[1]-origin[1],p[2]-origin[2]);own.root.position.set(...modelOffsetWorld(s.own).map(v=>-v));const f=s.own.forward||[1,0,0];const up=new B.Vector3(...(s.own.up||[0,1,0]));own.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...f),up,B.Vector3.Cross(new B.Vector3(...f),up));for(const plume of own.plumes){plume.setEnabled((s.own.engineThrust??s.own.thrust)>.1);plume.setKind(s.own.driveMode==='chemical'&&s.own.damage?.fusion.state!=='ejecting'?'chemical':'fusion');plume.scaling.x=(s.own.driveMode==='chemical'?.12:1)*(s.own.damage?.fusion.state==='ejecting'?2:1)*(.45+(s.own.thrust||0)/(12*9.80665));}own.root.setEnabled(s.own.hull>0);
  enemy.root.position.copyFrom(relative(s.contact.position).subtract(new B.Vector3(...modelOffsetWorld({...s.contact,forward:s.contact.forward||s.own.forward,up:s.contact.up||[0,1,0]}))));enemy.root.setEnabled(!s.contact.destroyed&&s.contact.firm&&s.contact.hull!==0);const ef=s.contact.forward||f.map(x=>-x);const eu=new B.Vector3(...(s.contact.up||[0,1,0]));enemy.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(new B.Vector3(...ef),eu,B.Vector3.Cross(new B.Vector3(...ef),eu));marker.position.copyFrom(enemy.root.position);marker.setEnabled(!last.contact.destroyed);marker.scaling.setAll(Math.max(1,camera.radius/300));mm.emissiveColor=s.contact.firm?new B.Color3(1,.35,.15):new B.Color3(.7,.6,.2);
+ // At long range the HUD and map supply contact markers. Load full rigs
+ // for additional ships only as they approach visual range.
+ const nearby=new Set();
+ for(const c of s.contacts??[]){
+  if(c.id===s.contact.id||!c.firm||c.destroyed||!c.forward)continue;
+  const pos=relative(c.position);
+  if(pos.length()>40000)continue;
+  nearby.add(c.id);
+  if(!escorts.has(c.id))escorts.set(c.id,createShip(scene,c.id,true,shipModel(c.model)));
+  const rig=escorts.get(c.id),forward=new B.Vector3(...c.forward),up=new B.Vector3(...c.up);
+  rig.root.position.copyFrom(pos.subtract(new B.Vector3(...modelOffsetWorld(c))));
+  rig.root.rotationQuaternion=B.Quaternion.RotationQuaternionFromAxis(forward,up,B.Vector3.Cross(forward,up));
+  rig.updateGun(0,0,c.guns);
+ }
+ for(const [id,rig] of escorts)if(!nearby.has(id)){rig.root.dispose();escorts.delete(id);}
+ if(s.heist?.phase==='spin'||s.heist?.phase==='burn'){
+  const t=Math.min(1,s.heist.clock/2.5);
+  camera.setTarget(B.Vector3.Zero());
+  camera.alpha=-1.4+.28*s.heist.clock;camera.beta=1.2;
+  camera.radius=530-300*t*t*(3-2*t);
+  marker.setEnabled(false);
+ }
  const env=s.environment;stars.update(env,s.own.position);
  if(env){
   const key=env.date+'|'+env.body+'|'+env.altitudeKm+'|'+env.phaseDeg+'|'+env.inclinationDeg;
@@ -88,7 +111,7 @@ export function createRenderer(canvas,settings){
  enemy.updateGun(0,0,s.contact.guns);
  // A round can travel beyond the ship in one frame. Anchor its brief
  // launch flash to the actual animated barrel, including on observed ships.
- for(const [model,state] of [[own,s.own],[enemy,s.contact]]){
+ for(const [model,state] of [[own,s.own],[enemy,s.contact],...Array.from(escorts,([id,rig])=>[rig,s.contacts.find(c=>c.id===id)])]){
   const shot=state.lastShot;
   if(!shot||!model.root.isEnabled())continue;
   const age=(s.time-shot.time)/.08;

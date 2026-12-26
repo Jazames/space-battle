@@ -56,6 +56,15 @@ export function createGunneryHUD(canvas,renderer){
   ctx.font='12px system-ui';leaders=[];
   for(const contact of s.contacts||[s.contact]){
    if(contact.destroyed){const p=renderer.project(contact.position,own.position);if(p.visible){ctx.fillStyle='#ffb688';ctx.fillText('DESTROYED',p.x+14,p.y-10);}continue;}
+   if(s.heist&&contact.id!==active?.id){
+    const point=renderer.project(contact.position,own.position);
+    if(point.visible){
+     leaders.push({id:contact.id,x:point.x,y:point.y});
+     ctx.strokeStyle=contact.firm?'#ff9779':'#ad9973';
+     ctx.strokeRect(point.x-5,point.y-5,10,10);
+    }
+    continue;
+   }
    const projected=renderer.project(contact.position,own.position),lead=intercepts.solve(s,contact),a=sub(contact.acceleration||[0,0,0],own.gravity||[0,0,0]);
    if(projected.visible&&!contact.firm){const edge=renderer.project(add(contact.position,scale(axes.right,contact.uncertainty)),own.position);const radius=Math.max(8,Math.min(600,Math.hypot(edge.x-projected.x,edge.y-projected.y)));ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#e4ce7b77';ctx.beginPath();ctx.arc(projected.x,projected.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore();}
    if(projected.visible){leaders.push({id:contact.id,x:projected.x,y:projected.y});ctx.strokeStyle=lockedId===contact.id?'#9fffe8':contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}

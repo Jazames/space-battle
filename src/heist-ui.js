@@ -1,0 +1,90 @@
+// Short excerpts from the project reference EPUB, Part IV, chapter 19.
+// Keep narration separate from simulation state and instructions.
+export const chapters={
+ intro:{
+  title:'Sedna Heist',
+  text:'“I’m aimed at a high angle now, way above the plane of the ecliptic, headed for the Oort cloud and interstellar space, but that’s okay, I’ve found an opening there in the web of inbound tracks, and I’m punching toward it, flat out and hard, burning enough hydrogen to light a small station, and I’m so close I can smell it.”',
+  source:'Devon Eriksen · Theft of Fire · Chapter 19',
+  orders:'Twenty-four ships are closing on White Cat. Put them all astern and open the range for escape. Keep your drive and all six sensor clusters intact. You and Miranda can sustain 5.5 g. Their crews can take 4 g.',
+  action:'Take the helm'
+ },
+ outage:{
+  title:'Drive failure',
+  text:'“That, in other words, is when the damn engine cuts out. At first I don’t even register that this is a bad thing. I’m in the zone, thinking I’m invincible, thinking I’m god, so full of myself I’d be laughing out loud if only the crushing weight on my chest would let me, and then, suddenly, that crushing weight is just... gone.”',
+  source:'Devon Eriksen · Theft of Fire · Chapter 19',
+  orders:'Six minutes pass without thrust. Leela gets the drive back, but the fleet is closing again. Dodge their railguns and watch for CHAMP missiles. An EMP or nuclear flash within 1,000 km can blind the whole formation. Give Leela the helm before the sensors recover.',
+  action:'Resume after six minutes'
+ },
+ victory:{
+  title:'Victory',
+  text:'Leela cuts the drive. The last glow of the plume fades before the pursuers get their eyes back. Somewhere in the dark, White Cat is still moving.',
+  orders:'Read the rest of Theft of Fire by Devon Eriksen to find out what happens to Marcus, Miranda and Leela.',
+  action:'Fly again'
+ },
+ defeat:{
+  title:'Escape failed',
+  text:'White Cat can no longer make a clean getaway.',
+  orders:'Keep the engine online and protect the optical and ranging instruments in every sector during the chase.',
+  action:'Try again'
+ }
+};
+
+export function createHeistUI({retry,menu,cruise}){
+ const root=document.createElement('div');
+ root.id='heist';root.hidden=true;
+ root.innerHTML=`<div class="heist-page"><section>
+  <div class="eyebrow">SEDNA &nbsp; / &nbsp; WHITE CAT</div>
+  <h1></h1><blockquote></blockquote><small></small><p></p>
+  <button class="primary" data-next></button> <button data-menu>Main menu</button>
+ </section></div>
+ <div class="heist-orders"><span></span> <button data-cruise>Set 5.5 g</button></div>
+ <button data-leela>Ask Leela to blast the ship in a random direction (press L)<br><strong></strong></button>`;
+ document.body.append(root);
+ const find=selector=>root.querySelector(selector);
+ let phase,proceed,leela=false,cutAt;
+ const ask=find('[data-leela]');
+ ask.onclick=()=>{if(!root.hidden&&!ask.hidden)leela=true;};
+ find('[data-menu]').onclick=menu;
+ find('[data-cruise]').onclick=cruise;
+ find('[data-next]').onclick=()=>{
+  if(phase==='victory'||phase==='defeat')retry();
+  else proceed=phase;
+ };
+ function reset(){
+  root.hidden=true;phase=proceed=cutAt=null;root.classList.remove('heist-cut');leela=false;
+  document.body.classList.remove('heist-camera');
+ }
+ function update(h){
+  if(!h){if(!root.hidden)reset();return;}
+  root.hidden=false;
+  if(h.phase==='victory'&&phase!=='victory'){
+   cutAt??=performance.now();
+   if(performance.now()-cutAt<1100){
+    root.classList.add('heist-cut');
+    find('span').textContent='DRIVE OFFLINE';
+    return;
+   }
+   root.classList.remove('heist-cut');
+  }
+  if(phase!==h.phase){
+   phase=h.phase;proceed=null;leela=false;
+   const page=chapters[phase],scene=phase==='spin'||phase==='burn';
+   document.body.classList.toggle('heist-camera',scene);
+   find('.heist-page').hidden=!page;
+   find('.heist-orders').hidden=!!page;
+   find('[data-cruise]').hidden=scene;
+   if(page){
+    find('h1').textContent=page.title;
+    find('blockquote').textContent=page.text;
+    find('small').textContent=page.source||'';
+    find('p').textContent=page.orders;
+    find('[data-next]').textContent=page.action;
+   }
+  }
+  ask.hidden=phase!=='fight'||h.window<=0;
+  if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
+  else leela=false;
+  find('span').textContent=({chase:'Escape · Put all contacts astern',fight:'Intercept · Survive until the pulse',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+ }
+ return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
+}

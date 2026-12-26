@@ -103,6 +103,7 @@ export function createCockpit(renderer,hud,settings){
  $('health').onclick=()=>$('systemsButton').click();
  return {toggle,reset(){map.reset();nextPilot=0;},draw(s,now,shot){
   current=s;
+  if(s.heist?.phase==='spin'||s.heist?.phase==='burn'){renderer.drawViews(null,zoom);return;}
   if(hud.selected!=null&&!s.contacts?.some(c=>c.id===hud.selected&&!c.destroyed))hud.select(null);
   const redraw=pilot.clientWidth&&now>=nextPilot,quality=pilotQuality(s.own);
   const surfaceInfo=redraw?surface(pilot):null;
