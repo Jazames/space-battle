@@ -2,7 +2,7 @@ import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-sc
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
 import {advanceCloud} from './cloud-gravity.js';
-import {projectileClouds,cloudOverlaps,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
+import {projectileClouds,filterCloudTargets,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
 import {sweptNearShip} from './projectile-broadphase.js';
 import {displayProjectiles} from './projectile-display.js';
 import {WHITE_CAT_CENTER_OF_MASS} from './ship-mass.js';
@@ -213,13 +213,13 @@ function projectileStep(g,dt,old,gravityStart,gravityEnd){
   const next=orbitalStep(p.position,p.velocity,dt,g.environment.mu,proper,gravityStart,0,gravityEnd);p.position=next.position;p.velocity=next.velocity;p.age+=dt;
  }
  const cloudData=g.optimizations===false?null:projectileClouds(g.projectiles,projectileStarts);
- if(cloudData)for(const c of cloudData.groups.values()){
-  c.ships=new Set(g.ships.filter(s=>cloudOverlaps(c,old[s.id],s.position,s.radius+.01)).map(s=>s.id));
-  c.missiles=new Set(g.projectiles.filter(p=>p.kind==='missile'&&cloudOverlaps(c,projectileStarts.get(p.id),p.position,10)).map(p=>p.id));
- }
  const removed=new Set(),shipHitTimes=new Map(),liveMissiles=g.projectiles.filter(p=>p.kind==='missile');
- if(liveMissiles.length)for(const p of g.projectiles){let earliest=Infinity;for(const ship of g.ships){if(ship.id===p.owner||ship.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(ship.id))continue;if(!sweptNearShip(projectileStarts.get(p.id),p.position,old[ship.id],ship.position,ship.radius))continue;const h=firstHullHit(toLocal(ship,sub(projectileStarts.get(p.id),old[ship.id])),toLocal(ship,sub(p.position,ship.position)));if(h)earliest=Math.min(earliest,h.interval[0]);}shipHitTimes.set(p.id,earliest);}
- const hits=[];for(const round of g.projectiles){if(round.kind!=='round'&&round.kind!=='fragment')continue;for(const missile of liveMissiles){if(cloudData?.byId.has(round.id)&&!cloudData.byId.get(round.id).missiles.has(missile.id))continue;const t=missileHitTime(projectileStarts.get(round.id)||round.position,round.position,projectileStarts.get(missile.id)||missile.position,missile.position,missile.radius,missile.forward);if(t!==null&&t<shipHitTimes.get(missile.id)&&t<shipHitTimes.get(round.id))hits.push({t,round,missile});}}
+ if(cloudData)filterCloudTargets(cloudData,g.ships,old,liveMissiles,projectileStarts);
+ // An empty candidate list rules out every ship this interval. Only
+ // ungrouped projectiles and the reference simulation scan the fleet.
+ const shipsFor=p=>cloudData?.byId.get(p.id)?.ships??g.ships;
+ if(liveMissiles.length)for(const p of g.projectiles){let earliest=Infinity;for(const ship of shipsFor(p)){if(ship.id===p.owner||ship.hull<=0)continue;if(!sweptNearShip(projectileStarts.get(p.id),p.position,old[ship.id],ship.position,ship.radius))continue;const h=firstHullHit(toLocal(ship,sub(projectileStarts.get(p.id),old[ship.id])),toLocal(ship,sub(p.position,ship.position)));if(h)earliest=Math.min(earliest,h.interval[0]);}shipHitTimes.set(p.id,earliest);}
+ const hits=[];for(const round of g.projectiles){if(round.kind!=='round'&&round.kind!=='fragment')continue;for(const missile of cloudData?.byId.get(round.id)?.missiles??liveMissiles){const t=missileHitTime(projectileStarts.get(round.id)||round.position,round.position,projectileStarts.get(missile.id)||missile.position,missile.position,missile.radius,missile.forward);if(t!==null&&t<shipHitTimes.get(missile.id)&&t<shipHitTimes.get(round.id))hits.push({t,round,missile});}}
  queueDefense(g,old,projectileStarts,hits);
  hits.sort((a,b)=>a.t-b.t);
  for(const {round,missile,t,defender} of hits){
@@ -250,7 +250,7 @@ function projectileStep(g,dt,old,gravityStart,gravityEnd){
  }
  for(const p of g.projectiles){if(removed.has(p.id))continue;const before=projectileStarts.get(p.id)||p.position;
   let hit=false;
-  for(const target of g.ships){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(target.id))continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
+  for(const target of shipsFor(p)){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0)continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
   if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
   if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?MISSILE_BURN_SECONDS+60:(p.lifetime||35)))continue;
   if(p.kind==='round'&&p.age+1e-9>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);

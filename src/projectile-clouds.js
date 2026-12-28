@@ -2,6 +2,14 @@
 export function projectileClouds(projectiles,starts,index=true){const groups=new Map(),byId=new Map();for(const p of projectiles){if(p.kind!=='fragment'&&p.kind!=='round')continue;const key=p.shotId??('p'+p.id);let c=groups.get(key);if(!c){c={id:key,shards:[],min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity],vmin:[Infinity,Infinity,Infinity],vmax:[-Infinity,-Infinity,-Infinity],remaining:0};groups.set(key,c);}c.shards.push(p);if(index)byId.set(p.id,c);c.remaining=Math.max(c.remaining,(p.lifetime||35)-p.age);const before=starts?.get(p.id)||p.position;for(let j=0;j<3;j++){c.min[j]=Math.min(c.min[j],before[j],p.position[j]);c.max[j]=Math.max(c.max[j],before[j],p.position[j]);c.vmin[j]=Math.min(c.vmin[j],p.velocity[j]);c.vmax[j]=Math.max(c.vmax[j],p.velocity[j]);}}
  return {groups,byId};}
 export function cloudOverlaps(c,before,after,radius){for(let j=0;j<3;j++)if(c.max[j]<Math.min(before[j],after[j])-radius||c.min[j]>Math.max(before[j],after[j])+radius)return false;return true;}
+// The swept bounds apply only to this physics interval. Preserve world
+// order for simultaneous contacts and rebuild after every fuse split.
+export function filterCloudTargets(clouds,ships,old,missiles,starts){
+ for(const c of clouds.groups.values()){
+  c.ships=ships.filter(s=>cloudOverlaps(c,old[s.id],s.position,s.radius+.01));
+  c.missiles=missiles.filter(p=>cloudOverlaps(c,starts.get(p.id),p.position,10));
+ }
+}
 export function canRetireCloud(c,targets,gravityBound){
  if(!Number.isFinite(gravityBound)||c.shards.some(p=>p.kind!=='fragment'||p.shotId===undefined))return false;
  const t=Math.max(0,c.remaining);
