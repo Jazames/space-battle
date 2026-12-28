@@ -22,8 +22,12 @@ export function headingCone(forward,project){
  for(const [i,a] of ring.entries()){
   const b=ring[(i+1)%ring.length];
   if(winding(a,b,tip)>=0)continue;
-  const dx=b[0]-a[0],dy=b[1]-a[1];
-  const light=58+32*(dx*.96-dy*.28)/Math.hypot(dx,dy);
+  // A light above the viewer keeps the curved surface visible even side-on.
+  const mid=tau*(i+.5)/ring.length;
+  const radial=add(scale(right,Math.cos(mid)),scale(up,Math.sin(mid)));
+  const [nx,ny]=project(unit(add(radial,scale(f,7/24))));
+  const nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny));
+  const light=35+58*Math.max(0,-.36*nx-.55*ny+.75*nz);
   faces.push({points:[a,b,tip],color:'hsl(193 88% '+light+'%)'});
  }
  return {tip,faces,base:winding(...ring.slice(0,3))>0?ring:null};

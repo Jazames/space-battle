@@ -74,6 +74,7 @@ test('map cone foreshortens, flips the visible base and follows camera rotation'
  const project=mapProjection({alpha:-Math.PI/2,beta:Math.PI/2});
  const side=headingCone([1,0,0],project),away=headingCone([0,0,1],project),toward=headingCone([0,0,-1],project);
  assert.equal(Math.hypot(...side.tip),33);
+ assert.ok(new Set(side.faces.map(face=>face.color)).size>3);
  assert.ok(Math.hypot(...away.tip)<1e-6);
  assert.equal(away.base.length,24);assert.equal(away.faces.length,0);
  assert.equal(toward.base,null);assert.equal(toward.faces.length,24);
