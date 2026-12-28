@@ -1,5 +1,5 @@
 import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
-import {formation,startHeist,heistInput,hunterCommand,advanceHeist} from './heist.js';
+import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
 import {advanceCloud} from './cloud-gravity.js';
 import {projectileClouds,cloudOverlaps,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
@@ -10,7 +10,7 @@ import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
 import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {SHOT_VERSION} from './shot-seed.js';
-import {RAILGUN_SPEED,FRAGMENT_ANGLE,shotPattern,DEFAULT_DISPERSION,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
+import {RAILGUN_SPEED,FRAGMENT_ANGLE,shotPattern,DEFAULT_DISPERSION,FRAGMENT_COUNTS,MAX_ACTIVE_PROJECTILES,projectileLoad} from './ballistics.js';
 import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
 import {MISSILE_BURN_SECONDS,missileAcceleration,missileHitTime} from './missiles.js';
 import {initializeSensors} from './sensor-suite.js';
@@ -64,7 +64,9 @@ function fire(g,s,c,dt){
  s.lastShot={mount,time:g.time,shotId};
  const flightTime=c.aimRange>0?c.aimRange/RAILGUN_SPEED:predictedIntercept(s,g.tracks[s.id]).time||0;
  const lifetime=Math.max(35,flightTime*1.1+5);
- g.weaponSignals??=[];g.weaponSignals.push({id:shotId,owner:s.id,time:g.time,mount,position:[...origin],lifetime});
+ const pulse={id:shotId,owner:s.id,time:g.time,mount,position:[...origin],lifetime};
+ if(g.heist?.phase==='chase'&&s.id==='player')pulse.targeted=alertHunters(g,c.targetId,s.gunDirection);
+ g.weaponSignals??=[];g.weaponSignals.push(pulse);
  const settings=c.shot||shotPattern(flightTime*RAILGUN_SPEED||10000,DEFAULT_DISPERSION),size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
  const round={id:g.nextId++,kind:'round',lifetime,shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time-dt,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:FRAGMENT_ANGLE,delay:Math.max(0,Math.min(lifetime,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0};
  if(round.delay<=1e-9)g.projectiles.push(...splitRound(g,round,round.firedAt));
@@ -130,13 +132,20 @@ function tick(g,dt,inputs){
    g.heist.nextSalvo=g.time-dt+20;
   }
   if(active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
-   launchMissile(g,s,c,s.gunDirection);
+   const attacking=g.heist?.phase==='chase'&&s.id==='player';
+   const missile=launchMissile(g,s,c,s.gunDirection);
+   if(attacking&&missile)alertHunters(g,missile.targetId);
    // During a fast flyby the previous frame's aim is already stale.
    // Test the actual mount after traversing to this frame's solution.
-   const aligned=c.closePass&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
-   if((c.fire||aligned)&&railgunStatus(s,{active,projectileCount:projectileLoad(g.projectiles)}).ready){
-    fire(g,s,c,dt);
-    if(aligned)s.nextVolley=g.time+8;
+   const aligned=(c.closePass||c.returnFire)&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
+   if(c.fire||aligned){
+    const projectileCount=projectileLoad(g.projectiles);
+    // Distant salvos must leave space for a full five-shot player burst.
+    const reserved=c.returnFire&&projectileCount+6*FRAGMENT_COUNTS.fine>MAX_ACTIVE_PROJECTILES;
+    if(!reserved&&railgunStatus(s,{active,projectileCount}).ready){
+     fire(g,s,c,dt);
+     if(aligned)s.nextVolley=g.time+8;
+    }
    }
    // Training-only EMP diagnostic is kept as a command, never bound to E (roll).
    if(c.emp&&s.empCooldown<=0){s.empCooldown=20;for(const v of g.ships)applyEMP(v,6);g.events.push({time:g.time,type:'emp',owner:s.id});}

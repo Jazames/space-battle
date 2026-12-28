@@ -1,11 +1,12 @@
 import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots,predictedIntercept} from './flight.js';
 import {navigate,steer} from './ai-navigation.js';
 import {observeVolley} from './ai-behavior.js';
+import {signalArrived} from './sensors.js';
 import {RAILGUN_SPEED,shotPattern} from './ballistics.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
 import {shipModel} from './fleet.js';
-import {orbitalStep} from './orbital.js';
+import {orbitalStep,orbitalGravity} from './orbital.js';
 import {createEnvironment} from './astronomy.js';
 
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
@@ -204,6 +205,32 @@ function crossingCourse(r,v,a){
  }
  return best;
 }
+// Only an emitted weapon can call in help. Select the group at launch so
+// moving the cursor or switching locks cannot redirect an earlier attack.
+export function alertHunters(g,targetId,aimDirection){
+ const [player,...hunters]=g.ships;
+ const visible=hunters.filter(s=>!s.behindSedna&&!s.destroyed&&s.hull>0);
+ let target=visible.find(s=>s.id===targetId);
+ if(!target&&targetId==null&&aimDirection){
+  // Free aim has no lock. Use the nearest bearing within about two degrees.
+  let best=Math.cos(Math.PI/90);
+  for(const s of visible){
+   const bearing=unit(sub(g.heist.contacts[s.id].position,player.position));
+   const score=dot(aimDirection,bearing);
+   if(score>best){best=score;target=s;}
+  }
+ }
+ if(!target)return false;
+ const allies=visible.filter(s=>s!==target&&s.weapons>0&&s.damage.powerAvailable>10&&
+  s.crew[0].health>0&&!s.crew.some(m=>m.name==='Gunner'&&m.health<=0))
+  .sort((a,b)=>distance(a,target)-distance(b,target))
+  .slice(0,8).filter((s,i)=>i<2||distance(s,target)<=600000);
+ for(const s of [target,...allies]){
+  const state=s.pursuit??={};
+  state.attack??={time:g.time,position:[...player.position]};
+ }
+ return true;
+}
 function chaseOrders(g,s,tr,state,course){
  // Only White Cat's observed launches trigger a response, never friendly fire.
  const alerts=(s.railgunAlerts||[]).filter(a=>a.owner==='player');
@@ -212,11 +239,14 @@ function chaseOrders(g,s,tr,state,course){
  const received=state.received??0;
  const event=observeVolley(state,{alerts,projectiles:[]},g.time);
  if(state.received>received){
-  state.engaged=true;
   // A round inherits launch velocity. Estimate when its expanding sphere
   // reaches this ship, irrespective of which hunter White Cat aimed at.
   const flash=alerts.at(-1),age=g.time-flash.firedAt;
-  const lifetime=g.weaponSignals?.find(p=>p.id===flash.id)?.lifetime??35;
+  const pulse=g.weaponSignals?.find(p=>p.id===flash.id);
+  // Unassigned fire still alerts nearby ships. A directed attack has
+  // its own response group, but every threatened ship can still dodge.
+  if(!pulse?.targeted)state.engaged=true;
+  const lifetime=pulse?.lifetime??35;
   const r=sub(sub(s.position,flash.position),scale(s.velocity,age)),v=sub(s.velocity,tr.velocity);
   const eta=futureRoots([dot(r,r),2*dot(r,v),dot(v,v)-RAILGUN_SPEED**2]).find(t=>t>=age&&t<=lifetime);
   event.newVolley=eta!==undefined;
@@ -237,11 +267,21 @@ export function hunterCommand(g,s){
  // Start traversing before the brief firing window on a high-speed pass.
  if(chase){
   const orders=chaseOrders(g,s,tr,state,course);
-  if(!tr.firm||range>180000)return orders;
-  const aim=predictedIntercept(s,tr);
+  const retaliating=state.attack&&signalArrived(g.time,s.position,state.attack);
+  if(!tr.firm||(!retaliating&&range>180000))return orders;
+  const closePass=range<(retaliating||state.engaged?returnRange:cleanShot);
+  const distant=retaliating&&!closePass;
+  // Reserve at most one distant fine round per responder. Each one counts
+  // as 1,536 future shards and can be in flight for several minutes.
+  if(distant&&g.projectiles.some(p=>p.owner===s.id&&p.kind==='round'))return orders;
+  // A distant target may outrun the gun under continuous acceleration.
+  // Try a coasting prediction before waiting for another firing solution.
+  let aim=predictedIntercept(s,tr);
+  if(!aim.reachable&&retaliating)aim=predictedIntercept(s,{...tr,acceleration:orbitalGravity(tr.position,g.environment.mu)});
   if(!aim.reachable)return orders;
-  return {...orders,aimDirection:aim.direction,aimRange:aim.distance,
-   closePass:range<(state.engaged?returnRange:cleanShot),shot:{size:'fine',...shotPattern(aim.distance,.0096*aim.distance)}};
+  const diameter=distant?Math.min(500,.0096*aim.distance):.0096*aim.distance;
+  return {...orders,aimDirection:aim.direction,aimRange:aim.distance,closePass,
+   returnFire:!!distant,shot:{size:'fine',...shotPattern(aim.distance,diameter)}};
  }
  const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
  c.launch=false;
