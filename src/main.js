@@ -237,15 +237,9 @@ const tutorial=createTutorial({
   dispersion=.008;$('size').value='medium';$('delay').value=.2;$('missile').value='conventional';
   reset('flight-school');
  },
- onLesson(kind,s){
+ onLesson(kind){
   clearActions();
-  if(['lock','launch'].includes(kind)){
-   const target=s.contacts.find(c=>c.id===(kind==='lock'?'enemy':'launcher'));
-   hud.select(null);
-   renderer.focus(target.position,true);
-  }
   if(kind==='intercept'){
-   hud.select(null);
    // Give the practice missile a predictable approach and a useful starting loadout.
    throttle=0;dispersion=0;$('size').value='fine';$('delay').value=.2;
   }
