@@ -149,6 +149,8 @@ document.addEventListener('keydown',e=>{
  if(code==='KeyP'){if(!e.repeat)$('pause').click();return;}
  if(isPaused())return;
  if(tutorial.advance(code,e.repeat))return;
+ // Holding Next through the transition into firing must not fire a shot.
+ if(code==='Space'&&e.repeat)return;
  if(code==='KeyR'){if(!e.repeat)$('resetMap').click();return;}
  if(code==='KeyL'&&!e.repeat&&lastSnapshot?.heist?.window){heistUI.ask();return;}
  if(code==='Minus'||code==='Equal'){changeDispersion(code==='Minus'?-120:120);return;}

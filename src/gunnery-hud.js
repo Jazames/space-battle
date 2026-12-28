@@ -65,7 +65,8 @@ export function createGunneryHUD(canvas,renderer){
   for(const contact of tracks(s)){
    const missile=contact.kind==='missile';
    if(contact.destroyed){const p=renderer.project(contact.position,own.position);if(p.visible){ctx.fillStyle='#ffb688';ctx.fillText('DESTROYED',p.x+14,p.y-10);}continue;}
-   if(!missile&&(intercepting||s.heist&&contact.id!==active?.id)){
+   const secondary=s.school&&contact.id!==(s.school.marked||lockedId||'enemy');
+   if(!missile&&(secondary||intercepting||s.heist&&contact.id!==active?.id)){
     const point=renderer.project(contact.position,own.position);
     if(intercepting&&s.projectiles.some(p=>{
      if(p.kind!=='missile'||p.owner===own.id)return false;
@@ -76,6 +77,10 @@ export function createGunneryHUD(canvas,renderer){
      leaders.push({id:contact.id,x:point.x,y:point.y});
      ctx.strokeStyle=contact.firm?'#ff9779':'#ad9973';
      ctx.strokeRect(point.x-5,point.y-5,10,10);
+     if(secondary&&!intercepting){
+      ctx.fillStyle=ctx.strokeStyle;
+      ctx.fillText(contact.name,point.x+9,point.y-7);
+     }
     }
     continue;
    }

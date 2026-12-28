@@ -50,3 +50,13 @@
  #flightTutorial p{font-size:12px}
  .lesson-copy{max-height:100%;overflow:auto}
 }
+/* Leave the firing solution readable on short and narrow bridges. */
+@media(max-width:1180px),(max-height:760px){
+ .in-school #scene .target-status{display:none}
+ .in-school #scene #contactCards{transform:scale(.62)}
+ .in-school #combat .weapon-dock output{padding-inline:0;font-size:11px}
+}
+@media(max-width:810px){
+ .in-school #scene #contactCards{display:none}
+}
+.in-school:has(#missileWarning:not([hidden])) #toast{visibility:hidden}
