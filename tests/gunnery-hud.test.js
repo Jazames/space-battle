@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createGunneryHUD,clusterRailgunFlashes,placeHUDLabel,createInterceptCache} from '../src/gunnery-hud.js';import {createGame,snapshot} from '../src/sim.js';import {predictedIntercept} from '../src/flight.js';
+import {createGunneryHUD,clusterRailgunFlashes,placeHUDLabel,createInterceptCache} from '../src/gunnery-hud.js';import {createGame,step,snapshot} from '../src/sim.js';import {predictedIntercept} from '../src/flight.js';
 test('intercept cache shares repeated solves and invalidates mutated physics and reset',()=>{
  let calls=0;const cache=createInterceptCache(()=>({call:++calls})),a={position:[1,2,3],velocity:[0,0,0]},b={position:[4,5,6],velocity:[0,0,0]},s={own:{position:[0,0,0],velocity:[0,0,0]}};
  const result=cache.solve(s,a);for(let i=0;i<4;i++)assert.equal(cache.solve(s,a),result);assert.equal(calls,1);
@@ -46,4 +46,24 @@ test('long intercept HUD scales dots and labels the complete flight time and ran
  hud.draw(s,{delay:.2,dispersion:.008,size:'medium'});
  const lead=predictedIntercept(s.own,s.contact);assert.ok(lead.time>90);assert.ok(labels.some(t=>t.includes('intercept')&&t.includes('km range')));assert.ok(labels.some(t=>t.includes('km shot travel')));
  const end=renderer.project(lead.position);assert.equal(hud.click(end.x,end.y),s.contact.id);assert.ok(Math.abs(hud.aim(s).range-lead.distance)<.001);
+});
+
+test('own missile keeps its blue link to the launch target after a lock change',()=>{
+ globalThis.innerWidth=1000;globalThis.innerHeight=700;globalThis.devicePixelRatio=1;
+ const labels=[],dots=[];
+ const ctx=new Proxy({fillText(t,x,y){labels.push([t,this.fillStyle]);},arc(x,y,r){if(r===1.8&&this.fillStyle==='#55acff')dots.push([x,y]);}},
+  {get:(o,k)=>o[k]||(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
+ const canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:1000,height:700})};
+ const renderer={project:p=>({x:p[0],y:p[1],visible:true}),cameraAxes:()=>({right:[1,0,0]}),aimDirection:()=>[1,0,0]};
+ const g=createGame('sedna-heist');
+ step(g,.05,{player:{proceed:'intro',launch:true,targetId:'hunter-7'}});
+ const s=snapshot(g),m=s.projectiles.find(p=>p.kind==='missile');
+ assert.equal(m.targetId,'hunter-7');
+ m.position=[200,300,10];
+ s.contacts.find(c=>c.id===m.targetId).position=[700,300,10];
+ const hud=createGunneryHUD(canvas,renderer);hud.select('hunter-8');
+ hud.draw(s,{size:'medium',delay:0,dispersion:.12});
+ assert.ok(labels.some(([text,color])=>text==='our missile'&&color==='#72bdff'));
+ assert.ok(dots.length>20&&dots.every(([x,y])=>x>200&&x<700&&y===300));
+ assert.equal(hud.selected,'hunter-8');
 });

@@ -1,6 +1,6 @@
 import {missileTracks} from './attack-alerts.js';
 import {diskPoint} from './shot-seed.js';
-import {drawFlightMarkers} from './flight-markers.js';
+import {directionMarker,drawFlightMarkers} from './flight-markers.js';
 import {footprintDiameter} from './ballistics.js';
 import {muzzlePosition} from './ship-geometry.js';
 import {predictedIntercept,add,sub,scale,len} from './flight.js';
@@ -38,6 +38,54 @@ export function placeHUDLabel(anchor,width,height,bounds,obstacles=[]){
  for(const dy of [-54,28,-86,60,-118,92])for(const dx of [24,-width-24])candidates.push({x:anchor.x+dx,y:anchor.y+dy,width,height});
  for(let y=84;y<bounds.height-height-10;y+=height+12)for(const x of [bounds.width/2-width/2,12,bounds.width-width-12])candidates.push({x,y,width,height});
  return candidates.find(r=>r.x>=8&&r.y>=8&&r.x+r.width<=bounds.width-8&&r.y+r.height<=bounds.height-8&&!obstacles.some(o=>overlaps(r,o)))||null;
+}
+// Use the missile's launch target even when the pilot changes gun locks.
+// These cues are display-only and never enter the railgun pick list.
+function drawOutbound(ctx,s,renderer,box){
+ if(s.own.sensorBlackout>0)return;
+ const contacts=s.contacts||[s.contact],labels=[];
+ function locate(position){
+  const p=renderer.project(position,s.own.position);
+  if(p.visible&&p.x>=10&&p.y>=10&&p.x<=box.width-10&&p.y<=box.height-10)return p;
+  return directionMarker(sub(position,s.own.position),s.own,renderer,box);
+ }
+ for(const m of s.projectiles||[]){
+  if(m.kind!=='missile'||m.owner!==s.own.id)continue;
+  const at=locate(m.position);
+  if(!at)continue;
+  const target=contacts.find(c=>c.id===m.targetId&&!c.destroyed);
+  const end=target&&locate(target.position);
+  ctx.save();ctx.strokeStyle=ctx.fillStyle='#55acff';
+  if(end){
+   const dx=end.x-at.x,dy=end.y-at.y,length=Math.hypot(dx,dy);
+   const count=Math.min(64,Math.ceil(length/10));
+   for(let i=1;i<count;i++){
+    const t=i/count;
+    if(t*length<9||(1-t)*length<8)continue;
+    ctx.globalAlpha=.95-.45*t;
+    ctx.beginPath();ctx.arc(at.x+t*dx,at.y+t*dy,1.8,0,2*Math.PI);ctx.fill();
+   }
+   ctx.globalAlpha=1;
+  }
+  ctx.lineWidth=2;
+  ctx.save();ctx.translate(at.x,at.y);
+  if(at.offscreen){
+   ctx.rotate(at.angle);ctx.beginPath();ctx.moveTo(-5,-6);ctx.lineTo(4,0);ctx.lineTo(-5,6);ctx.stroke();
+  }else{
+   ctx.rotate(Math.PI/4);ctx.strokeRect(-5,-5,10,10);ctx.fillRect(-1.5,-1.5,3,3);
+  }
+  ctx.restore();
+  const x=Math.max(6,Math.min(box.width-84,at.x+(end&&end.x>at.x?-92:14)));
+  const y=[26,-18,46,-38,66,-58].map(d=>at.y+d).find(y=>y>18&&y<box.height-8&&
+   labels.every(l=>Math.abs(l.x-x)>80||Math.abs(l.y-y)>18));
+  if(y!==undefined){
+   labels.push({x,y});
+   ctx.beginPath();ctx.moveTo(at.x,at.y+Math.sign(y-at.y)*7);ctx.lineTo(x+(x<at.x?76:0),y-4);ctx.lineWidth=1;ctx.stroke();
+   ctx.fillStyle='#06162bed';ctx.fillRect(x,y-13,76,18);
+   ctx.fillStyle='#72bdff';ctx.textAlign='left';ctx.font='bold 12px system-ui';ctx.fillText('our missile',x+5,y);
+  }
+  ctx.restore();
+ }
 }
 export function createGunneryHUD(canvas,renderer){
  const intercepts=createInterceptCache();
@@ -108,6 +156,7 @@ export function createGunneryHUD(canvas,renderer){
     }
    }ctx.globalAlpha=1;
   }
+  drawOutbound(ctx,s,renderer,box);
   const flashes=[];
   for(const alert of (s.railgunAlerts||[]).slice(-96)){
    const point=renderer.project(alert.position,own.position);
