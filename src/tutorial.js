@@ -4,25 +4,40 @@ export function tutorialPreference(cookies=''){const pair=cookies.split(';').map
 export function preferenceCookie(value,path='/'){return TUTORIAL_COOKIE+'='+(value==='dismiss'?'dismiss':'remind')+'; Max-Age=31536000; Path='+path+'; SameSite=Lax';}
 
 export const LESSONS=[
- ['Welcome aboard','Fight at long range in three dimensions with realistic orbital mechanics. Your ship is a rocket with a shotgun turret. Let’s learn to fly it.'],
- ['Three views, one ship','Pilot looks ahead. Combat shows the fight. The map shows where everyone is going.',null,'pilot combat map'],
- ['Pilot view','Look straight along the nose. The cyan VEL marker shows your travel direction. The pitch ladder marks the local horizon.',null,'pilot'],
- ['Combat view','See your ship, enemy tracks and intercepts. Right-drag in Combat to orbit the camera without steering.','combat','combat'],
- ['Orbital map','Dots show nearby ships. Dotted curves predict their coasting paths. Right-drag the map to rotate it independently.','map','map'],
- ['Point the nose','Try A and D to turn left and right, then W and S to pitch up and down. Watch the pilot view.','attitude','pilot'],
- ['Roll','Use Q and E to roll in both directions. Watch the horizon turn in the pilot view.','roll','pilot'],
- ['Set 20% thrust','Hold Left Shift to increase thrust or Z to decrease it. Release to hold the setting. X cuts thrust immediately.','throttle','pilot'],
- ['Watch your crew','Too much acceleration can cause blackout. The drive cuts off automatically if the pilot passes out. Check crew vitals below.',null,'crewButton'],
- ['Change your velocity','Point beyond the green target and apply thrust. Watch cyan VEL slide toward it. Press X to coast when you’re within 5°.','velocity','pilot'],
- ['Railgun dispersion','A slug breaks into a cloud of fragments. Scroll over Combat to change its diameter at the target. Wider dispersion leaves bigger gaps.',null,'combat'],
- ['Fragmentation','Coarse fragments pierce any hull. Moderate pierces most. Fine sends many more fragments to disable exposed equipment and sensors.',null,'size'],
- ['Shape the shot','Start with 100 m coarse, 300 m moderate or 500 m fine. Scroll in Combat to change dispersion and press V to change fragmentation.','pattern','size spreadValue'],
- ['Lock the marked ship','Left-click the marked ship in Combat or on the map to aim ahead of it. Left-click empty space in Combat to return to cursor aim.','lock'],
- ['Fire the railgun','Wait for the barrel to line up, then press Space to hit the marked ship. Short bursts prevent overheating.','fire','fire'],
- ['Intercept a missile','Missiles can be shot down. You’re coasting with fine fragmentation at 100 m. Click the red alert to aim, then fire with Space. Misses retry.','intercept'],
- ['Fire a missile','Select the marked ship and press G. Nuclear destroys, CHAMP disables with an EMP, and conventional does less damage than nuclear.','launch','launch'],
- ['Flight school complete','This concludes the tutorial. See you, space cowboy.']
+ ['Welcome aboard',"This is a combat game flying spaceships with realistic orbital mechanics in 3-dimensional space using weapons designed for long-range space distances. Your ship is a rocket with a shotgun turret, in other words. This tutorial will walk you through the basic controls."],
+ ['Three views, one ship',"There are 3 different view panes, each provides a different perspective of your ship.",null,'pilot combat map'],
+ ['Pilot view',"First viewpane is the forward view pane. It points the direction the ship is facing, shows the direction of velocity, and has marks that show the direction of the horizon of the nearest celestial body. These marks form the attitude ladder. The 0° line is the horizon, and each step is 10°.",null,'pilot'],
+ ['Combat view',"Next viewpane is the combat view pane. It shows your ship and nearby enemy ships with useful targeting information. It can be rotated by holding right-click and dragging the mouse. Rotate it now.",'combat','combat'],
+ ['Orbital map',"The final viewpane is the minimap viewpane. Its purpose is to give a sense of where the different ships are relative to each other and where their current velocities will take them. It can also be rotated by holding right-click and dragging. Rotate it now.",'map','map'],
+ ['Point the nose',"To change the attitude of your ship, use asdw to move the nose left, down, right, or up. These adjustments are most obvious in the forward viewpane. Try it out now.",'attitude','pilot'],
+ ['Roll',"You can also roll your ship with q or e. Try it out now.",'roll','pilot'],
+ ['Set 20% thrust',"You control the engine of your ship with Lshift to increase thrust and z to decrease thrust. X will cut thrust to zero immediately. Try setting the engine to 20% thrust",'throttle','pilot'],
+ ['Watch your crew',"Your crew can only handle so much acceleration before they black out. Your ship can detect this, and will cut the engine if your pilot blacks out. You can see crew vitals here",null,'crewButton'],
+ ['Change your velocity',"You fly the ship by pointing in the direction you want to accelerate while the engine is on. Use the thrust controls and attitude controls to adjust the ships velocity to the target velocity",'velocity','pilot'],
+ ['Railgun dispersion',"Your primary weapon is your railgun. Your railgun works by firing a slug that will break apart into smaller pieces when it gets closer to the target, casting a wave of fragment hail towards the target. You can control the spread of the fragments by rolling the mouse wheel, but a larger spread means a lower chance of hitting the target.",null,'combat'],
+ ['Fragmentation',"You can also control the fragmentation size of your railgun. Coarse fragments will penetrate any hull, but there are fewer of them. moderate fragments will penetrate most hulls, and fine fragments usually don't penetrate a hull but will destroy sensors and equipment on the exterior of the ship. Fine fragments are good for disabling the capabilities of a target.",null,'size'],
+ ['Shape the shot',"As a rule of thumb, coarse fragments require a 100 meter dispersion to always hit a ship, moderate fragments require a 300 meter dispersion to always hit a ship, and fine fragments require a 500 meter dispersion to always hit a ship. change the dispersion and fragmentation of your railgun.",'pattern','size spreadValue'],
+ ['Lock the marked ship',"Your railgun aims at the mouse cursor in the combat view, unless you select a ship to target. You can also click on a ship in the minimap or the combat view, and the railgun will automatically point the railgun at the intercept point for current velocities. left clicking anywhere in the combat view pane will deselect the target and point the railgun at the cursor. Try aiming at the marked enemy ship.",'lock'],
+ ['Fire the railgun',"You fire your railgun by pressing space bar. Your railgun can overheat if you fire too rapidly. Fire on an enemy ship, do your best to hit it",'fire','fire'],
+ ['Intercept a missile',"Some ships have missiles. Missiles can be shot down with your railgun. Shoot down the incoming missile.",'intercept'],
+ ['Fire a missile',"If your ship has missiles, you can fire missiles back by pressing G. There are 3 types of missiles. Nuclear, which are meant to destroy. CHAMP, which are meant to disable with an electro-magnetic pulse, and Conventional, which are meant to destroy but not as thoroughly as nuclear missiles. Fire a missile back by targeting the enemy ship and pressing G.",'launch','launch'],
+ ['Flight school complete',"This concludes the tutorial. See you, space cowboy."]
 ];
+
+// Keep the author's key names and casing unless the player changed a control.
+export function lessonText(copy,formatText){
+ const aliases={asdw:'ASDW',q:'Q',e:'E',Lshift:'Left Shift',z:'Z','space bar':'Space'};
+ return copy.replace(/\b(asdw|q|e|Lshift|z|space bar|X|G|right-click|left clicking)\b/g,word=>{
+  if(word==='asdw'){
+   const keys=[...aliases.asdw].map(key=>formatText(key));
+   return keys.join('')===aliases.asdw?word:keys.join(', ');
+  }
+  if(word==='left clicking')return formatText('left-click')==='left-click'?word:'right clicking';
+  const key=aliases[word]??word;
+  const label=formatText(key);
+  return label===key?word:label;
+ });
+}
 
 export function velocityGoal(own){
  const v=unit(len(own.velocity)>0?own.velocity:own.forward),out=unit(own.position);
@@ -88,7 +103,8 @@ export function createTutorial({beginFlight,pausePrompt,resumePrompt,getSnapshot
   if(!active)return;
   const [title,copy]=LESSONS[index];
   find('[data-title]').textContent=title;
-  find('[data-instruction]').textContent=formatText(copy);
+  find('[data-instruction]').textContent=lessonText(copy,formatText);
+  find('.lesson-copy').scrollTop=0;
   find('[data-progress]').textContent=String(index+1).padStart(2,'0')+' / '+LESSONS.length;
   find('progress').value=index+1;
   find('small').textContent=formatText(firing()?'Enter':'Space or Enter');

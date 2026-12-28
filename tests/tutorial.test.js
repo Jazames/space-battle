@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {tutorialPreference,preferenceCookie,LESSONS,tutorialStepDone,velocityGoal,angleToGoal} from '../src/tutorial.js';
+import {tutorialPreference,preferenceCookie,LESSONS,lessonText,tutorialStepDone,velocityGoal,angleToGoal} from '../src/tutorial.js';
+import {loadSettings,bindKey,formatControls} from '../src/settings.js';
 import {createGame,step} from '../src/sim.js';
 test('tutorial defaults to reminder and stores both explicit choices in scoped cookies',()=>{
  assert.equal(tutorialPreference(''),'remind');assert.equal(tutorialPreference('x=1; white_cat_flight_tutorial=dismiss'),'dismiss');assert.equal(tutorialPreference('white_cat_flight_tutorial=remind'),'remind');assert.equal(tutorialPreference('white_cat_flight_tutorial=unexpected'),'remind');
@@ -8,6 +9,28 @@ test('tutorial defaults to reminder and stores both explicit choices in scoped c
 test('example encounter shoots occasionally with fine rounds and modest thrust',()=>{
  const g=createGame('tutorial-encounter');for(let i=0;i<8;i++)step(g,1);
  assert.ok(g.weaponSignals.some(p=>p.owner==='enemy'));assert.ok(g.weaponSignals.filter(p=>p.owner==='enemy').length<=2);assert.ok(g.ships[1].throttle<=.05);assert.ok(g.projectiles.filter(p=>p.owner==='enemy').every(p=>p.size==='fine'));
+});
+
+test('original lesson copy preserves key spelling and adapts only changed bindings',()=>{
+ const settings=loadSettings({getItem:()=>null});
+ const text=i=>lessonText(LESSONS[i-1][1],s=>formatControls(s,settings));
+ for(let i=1;i<=18;i++)assert.equal(text(i),LESSONS[i-1][1]);
+ assert.match(text(3),/attitude ladder.*0°.*10°/);
+ assert.match(text(6),/use asdw/);
+ assert.match(text(15),/pressing space bar/);
+ bindKey(settings,'yawLeft','KeyJ');
+ bindKey(settings,'rollRight','KeyB');
+ bindKey(settings,'throttleUp','KeyT');
+ bindKey(settings,'fire','KeyH');
+ bindKey(settings,'launch','KeyM');
+ settings.invertShipY=settings.swapMouse=true;
+ assert.match(text(4),/holding left-click/);
+ assert.match(text(6),/use J, W, D, S/);
+ assert.match(text(7),/with q or B/);
+ assert.match(text(8),/with T to increase thrust and z/);
+ assert.match(text(14),/right clicking/);
+ assert.match(text(15),/pressing H\./);
+ assert.equal(text(17).match(/pressing M/g).length,2);
 });
 
 test('18 lessons, highlighting the right panes and requiring every direction',()=>{
