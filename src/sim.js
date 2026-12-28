@@ -8,6 +8,7 @@ import {WHITE_CAT_CENTER_OF_MASS} from './ship-mass.js';
 import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
 import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
+import {SHOT_VERSION} from './shot-seed.js';
 import {RAILGUN_SPEED,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
 import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
 import {MISSILE_BURN_SECONDS,missileAcceleration,missileHitTime} from './missiles.js';
@@ -191,7 +192,7 @@ function tick(g,dt,inputs){
   for(const c of cloudData.groups.values())if(canRetireCloud(c,targets,bound)){for(const p of c.shards)removed.add(p.id);g.retiredFragments=(g.retiredFragments||0)+c.shards.length;}
  }
  g.projectiles=kept.filter(p=>!removed.has(p.id));
- g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:1,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
+ g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
  const activeShots=new Set(g.projectiles.map(p=>p.shotId));for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
  recordHistory(g);
  if(!g.heist||g.time+1e-9>=(g.heist.sampleAt??0)){

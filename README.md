@@ -92,7 +92,7 @@ White Cat, Black Cat, Fast-Burn Liner, Heian Maru, Ice-Tow, Tuf Voyaging, the mi
 
 AI-controlled Heian Maru and Ice-Tow start facing away from the player and fly straight without dodging incoming fire. They can still return fire. Human pilots retain normal steering and multiplayer starting orientations.
 
-The demo now defaults to the armed AI duel; passive gunnery practice remains selectable. Fragment directions are independently sampled uniformly over the dispersion disk on the authoritative host. HUD particles are illustrative randomized samples, not a preview of the next random shot.
+The demo now defaults to the armed AI duel; passive gunnery practice remains selectable. The host distributes fragments evenly over the dispersion disk using a golden-angle spiral with a seeded rotation and small positional jitter. HUD particles are illustrative samples, not a preview of the next random shot.
 
 Fusion full throttle reaches 12 g. Pilot tolerance is 6 g and engineer tolerance is 5 g; doctor and gunner retain 4.4 g and 5.6 g. The runtime ship moves the railgun and its support geometry forward by four authored model units, with matching muzzle and damage-hitbox calculations. Barrel articulation extends from -20 to 200 degrees (20 degrees below the track); the original Blender/GLB source is unchanged.
 
@@ -213,7 +213,7 @@ Fine fragments can destroy exposed jets without penetrating the hull. Systems �
 
 Confirmed target destruction now persists in tracking cards and the aiming HUD after subsequent sensor loss. If sensors miss the destruction, the match sends a final result after the eight-second explosion and signal travel time. A lost track alone never counts as a victory. Each railgun shot now produces 1,536 fine, 512 moderate or 30 coarse shards, retaining per-shard damage and randomized dispersion. The active-projectile threshold is9000; fragment graphics share one instanced mesh while their collision simulation remains individual.
 
-Nuclear clouds are white-hot and drift at the destroyed ship’s detonation velocity, while instantaneous damage and the sensor emission origin remain at the detonation point. Fragment coverage tests trace randomized shards through the actual hull at multiple orientations and offsets, including the edge of 300 m moderate and 500 m fine footprints (full diameters). Random dispersion remains probabilistic; this is not an automatic hit or guaranteed component damage.
+Nuclear clouds are white-hot and drift at the destroyed ship’s detonation velocity, while instantaneous damage and the sensor emission origin remain at the detonation point. Fragment coverage tests trace dispersed shards through the actual hull at multiple orientations and offsets, including the edge of 300 m moderate and 500 m fine footprints (full diameters). Random dispersion remains probabilistic; this is not an automatic hit or guaranteed component damage.
 
 Fragment performance: every shot retains all 1,536 fine / 512 moderate / 30 coarse physical shards. A stable sample of at most 96 tracers per shot is sent to the renderer and multiplayer clients. Invisible shards still integrate gravity, hit ships and intercept missiles. Sensor observations and incoming-threat calculations retain the full physical population. Sensor scans skip exhausted instruments, and collision broad-phase checks avoid temporary vector allocations.
 
