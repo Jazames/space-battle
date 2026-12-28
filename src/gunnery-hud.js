@@ -61,11 +61,17 @@ export function createGunneryHUD(canvas,renderer){
   }
   const solution=aim(s),own=s.own,axes=renderer.cameraAxes();
   ctx.font='12px system-ui';leaders=[];
+  const intercepting=s.school&&s.missileWarnings?.length;
   for(const contact of tracks(s)){
    const missile=contact.kind==='missile';
    if(contact.destroyed){const p=renderer.project(contact.position,own.position);if(p.visible){ctx.fillStyle='#ffb688';ctx.fillText('DESTROYED',p.x+14,p.y-10);}continue;}
-   if(!missile&&s.heist&&contact.id!==active?.id){
+   if(!missile&&(intercepting||s.heist&&contact.id!==active?.id)){
     const point=renderer.project(contact.position,own.position);
+    if(intercepting&&s.projectiles.some(p=>{
+     if(p.kind!=='missile'||p.owner===own.id)return false;
+     const m=renderer.project(p.position,own.position);
+     return m.visible&&Math.hypot(m.x-point.x,m.y-point.y)<40;
+    }))continue;
     if(point.visible){
      leaders.push({id:contact.id,x:point.x,y:point.y});
      ctx.strokeStyle=contact.firm?'#ff9779':'#ad9973';
@@ -74,6 +80,11 @@ export function createGunneryHUD(canvas,renderer){
     continue;
    }
    const projected=renderer.project(contact.position,own.position),lead=intercepts.solve(s,contact),a=sub(contact.acceleration||[0,0,0],own.gravity||[0,0,0]);
+   if(projected.visible&&s.school?.marked===contact.id){
+    ctx.save();ctx.strokeStyle=ctx.fillStyle='#ffdc54';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(projected.x,projected.y,22,0,Math.PI*2);ctx.stroke();
+    ctx.fillText('PRACTICE TARGET',projected.x-50,projected.y-30);ctx.restore();
+   }
    if(projected.visible&&!contact.firm){const edge=renderer.project(add(contact.position,scale(axes.right,contact.uncertainty)),own.position);const radius=Math.max(8,Math.min(600,Math.hypot(edge.x-projected.x,edge.y-projected.y)));ctx.save();ctx.setLineDash([4,5]);ctx.strokeStyle='#e4ce7b77';ctx.beginPath();ctx.arc(projected.x,projected.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore();}
    if(projected.visible){leaders.push({id:contact.id,x:projected.x,y:projected.y});ctx.strokeStyle=missile?'#ff414e':lockedId===contact.id?'#9fffe8':contact.firm?'#f7bd87':'#e4ce7b';ctx.strokeRect(projected.x-8,projected.y-8,16,16);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`${missile?'MISSILE':contact.firm?(contact.rangeKnown===false?'TRACK · EST. RANGE':'TRACK'):'ESTIMATE'} ${(len(sub(contact.position,own.position))/1000).toFixed(1)} km`,projected.x+14,projected.y-10);}
    if(!lead.reachable){if(projected.visible)ctx.fillText('NO INTERCEPT AT CURRENT ACCELERATION',projected.x+14,projected.y+18);continue;}
@@ -121,7 +132,7 @@ export function createGunneryHUD(canvas,renderer){
   const footprint=Math.max(0,solution.range-RAILGUN_SPEED*shot.delay)*Math.tan(shot.dispersion);
   const edge=renderer.project(add(centerWorld,scale(axes.right,footprint)),own.position);
   if(center.visible){const radius=Math.max(3,Math.min(1500,Math.hypot(edge.x-center.x,edge.y-center.y)));ctx.strokeStyle=own.cooldown>0?'#e6b87b':'#8ae3d4';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(center.x-6,center.y);ctx.lineTo(center.x+6,center.y);ctx.moveTo(center.x,center.y-6);ctx.lineTo(center.x,center.y+6);ctx.stroke();
-   const count=samples[shot.size];ctx.fillStyle='#b5f5e6';for(let i=0;i<count;i++){const [x,y]=diskPoint(count,i,42);ctx.globalAlpha=.2+.25*Math.sin(i+s.time)**2;ctx.beginPath();ctx.arc(center.x+x*radius,center.y+y*radius,shot.size==='large'?2:1,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=.85;ctx.fillText(`${(footprint*2).toFixed(0)} m footprint · ${formatDispersion(shot.dispersion)}`,center.x+radius+10,center.y);ctx.globalAlpha=1;
+   const count=samples[shot.size];ctx.fillStyle='#b5f5e6';for(let i=0;i<count;i++){const [x,y]=diskPoint(count,i,42);ctx.globalAlpha=.2+.25*Math.sin(i+s.time)**2;ctx.beginPath();ctx.arc(center.x+x*radius,center.y+y*radius,shot.size==='large'?2:1,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=.85;ctx.fillText(`${(footprint*2).toFixed(0)} m dispersion · ${formatDispersion(shot.dispersion)}`,center.x+radius+10,center.y);ctx.globalAlpha=1;
   }
   ctx.strokeStyle='#ecf7ff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(pointer.x,pointer.y,4,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#ffffff33';if(center.visible){ctx.beginPath();ctx.moveTo(pointer.x,pointer.y);ctx.lineTo(center.x,center.y);ctx.stroke();}
   drawFlightMarkers(ctx,s,renderer,box);

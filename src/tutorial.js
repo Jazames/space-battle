@@ -1,68 +1,146 @@
+import {add,sub,scale,dot,unit,len} from './flight.js';
 export const TUTORIAL_COOKIE='white_cat_flight_tutorial';
 export function tutorialPreference(cookies=''){const pair=cookies.split(';').map(s=>s.trim()).find(s=>s.startsWith(TUTORIAL_COOKIE+'='));return pair?.slice(TUTORIAL_COOKIE.length+1)==='dismiss'?'dismiss':'remind';}
 export function preferenceCookie(value,path='/'){return TUTORIAL_COOKIE+'='+(value==='dismiss'?'dismiss':'remind')+'; Max-Age=31536000; Path='+path+'; SameSite=Lax';}
-export const TUTORIAL_LEVELS=[
- {title:'1 · Learn to fly',steps:[
-  ['Look around','Hold the right mouse button and drag to orbit freely. Release to keep your chosen view while piloting and aiming. The camera does not recenter or turn with pitch/yaw.','camera'],
-  ['Pitch and yaw','W/S pitch up/down and A/D yaw left/right in the forward pilot view. Watch the white NOSE marker. The cyan VELOCITY marker shows where you are actually traveling.','attitude'],
-  ['Roll the ship','Use Q or E to roll. Only the pilot view banks. Right-drag the combat or map view to rotate it independently.','roll']
- ]},
- {title:'2 · Thrust and crew',steps:[
-  ['Light the fusion drive','Hold LEFT SHIFT until throttle reaches 10%. Thrust accelerates the ship continuously; releasing LEFT SHIFT holds the setting.','thrust'],
-  ['Cut the drive','Press X to set throttle to zero. You keep coasting. Z reduces throttle gradually. Watch crew vitals: the doctor tolerates 4.4 g, while the pilot tolerates 6 g.','cut'],
-  ['Read the instruments','Crew strain flashes before blackout. Pilot blackout cuts the drive. Recovery requires safe acceleration; two minutes unconscious is fatal. Use modest thrust for this lesson.','continue']
- ]},
- {title:'3 · Find your firing solution',steps:[
-  ['Aim the railgun','Move the mouse. The white cursor requests aim; the green circle follows the actual barrel as it traverses.','aim'],
-  ['Shape the shot','Roll the mouse wheel to adjust dispersion, then press V to cycle fragmentation. Fine attacks exterior equipment; moderate and coarse can penetrate.','spread'],
-  ['Lock an intercept','Click the last amber square on the target’s dotted prediction. The railgun locks onto the intercept. Its label gives time and range. Click empty space to unlock.','lock']
- ]},
- {title:'4 · Weapons and survival',steps:[
-  ['Fire a railgun shot','Press SPACE or click Fire. Wait until the gun is on the intercept; a locked target does not bypass the barrel’s traverse speed. Three rapid shots cool within four seconds; four run hot; five cause a ten-second lockout.','fire'],
-  ['Launch a missile','Choose a payload and click Launch missile. Missiles burn at 7 g for 300 seconds and dodge detected railgun flashes. Fine fragments can shoot them down.','missile'],
-  ['Inspect your systems','Click Systems. Review compartment pressure, sensors, and the engineer’s repair controls. Breach repairs need a kit and 90 seconds below 2 g. Close Systems when you are ready.','systems']
- ]},
- {title:'5 · Example encounter',steps:[
-  ['Win your first encounter','An opponent is 30 km away and fires occasionally. Keep thrust modest, lock its intercept, use moderate or coarse fragments and a narrow spread, then fire short bursts. Blue flashes warn of enemy shots; change course to evade. Destroy the opponent to finish.','victory']
- ]}
+
+export const LESSONS=[
+ ['Welcome aboard','Fight at long range in three dimensions with realistic orbital mechanics. Your ship is a rocket with a shotgun turret. Let’s learn to fly it.'],
+ ['Three views, one ship','Pilot looks ahead. Combat shows the fight. The map shows where everyone is going.',null,'pilot combat map'],
+ ['Pilot view','Look straight along the nose. The cyan VEL marker shows your travel direction. The pitch ladder marks the local horizon.',null,'pilot'],
+ ['Combat view','See your ship, enemy tracks and intercepts. Right-drag in Combat to orbit the camera without steering.','combat','combat'],
+ ['Orbital map','Dots show nearby ships. Dotted curves predict their coasting paths. Right-drag the map to rotate it independently.','map','map'],
+ ['Point the nose','Try A and D to turn left and right, then W and S to pitch up and down. Watch the pilot view.','attitude','pilot'],
+ ['Roll','Use Q and E to roll in both directions. Watch the horizon turn in the pilot view.','roll','pilot'],
+ ['Set 20% thrust','Hold Left Shift to increase thrust or Z to decrease it. Release to hold the setting. X cuts thrust immediately.','throttle','pilot'],
+ ['Watch your crew','Too much acceleration can cause blackout. The drive cuts off automatically if the pilot passes out. Check crew vitals below.',null,'crewButton'],
+ ['Change your velocity','Point beyond the green target and apply thrust. Watch cyan VEL slide toward it. Press X to coast when you’re within 5°.','velocity','pilot'],
+ ['Railgun dispersion','A slug breaks into a cloud of fragments. Scroll over Combat to change its diameter at the target. Wider dispersion leaves bigger gaps.',null,'combat'],
+ ['Fragmentation','Coarse fragments pierce any hull. Moderate pierces most. Fine sends many more fragments to disable exposed equipment and sensors.',null,'size'],
+ ['Shape the shot','Start with 100 m coarse, 300 m moderate or 500 m fine. Scroll in Combat to change dispersion and press V to change fragmentation.','pattern','size spreadValue'],
+ ['Lock the marked ship','Left-click the marked ship in Combat or on the map to aim ahead of it. Left-click empty space in Combat to return to cursor aim.','lock'],
+ ['Fire the railgun','Wait for the barrel to line up, then press Space to hit the marked ship. Short bursts prevent overheating.','fire','fire'],
+ ['Intercept a missile','Missiles can be shot down. You’re coasting with fine fragmentation at 100 m. Click the red alert to aim, then fire with Space. Misses retry.','intercept'],
+ ['Fire a missile','Select the marked ship and press G. Nuclear destroys, CHAMP disables with an EMP, and conventional does less damage than nuclear.','launch','launch'],
+ ['Flight school complete','This concludes the tutorial. See you, space cowboy.']
 ];
-export function tutorialStepDone(kind,events,s,baseline){
- const has=k=>events.has(k);
- return kind==='camera'?has('camera'):kind==='attitude'?has('pitch')&&has('yaw'):kind==='roll'?has('roll'):kind==='thrust'?s.own.throttle>=.1:kind==='cut'?has('cut')&&s.own.throttle===0:kind==='aim'?has('aim'):kind==='spread'?has('spread')&&has('fragment'):kind==='lock'?has('lock'):kind==='fire'?((s.own.shotsFired||0)>(baseline.shots||0)||(s.own.railgunHeat||0)>baseline.heat):kind==='missile'?Object.values(s.own.ammo||{}).reduce((a,b)=>a+b,0)<baseline.ammo:kind==='systems'?has('systems')&&!document.querySelector('#systemsDialog[open]'):kind==='victory'?s.status==='victory':false;
+
+export function velocityGoal(own){
+ const v=unit(len(own.velocity)>0?own.velocity:own.forward),out=unit(own.position);
+ let lateral=sub(out,scale(v,dot(v,out)));
+ if(len(lateral)<1e-6){
+  const axis=Math.abs(v[1])<.9?[0,1,0]:[1,0,0];
+  lateral=sub(axis,scale(v,dot(v,axis)));
+ }
+ return add(scale(v,Math.cos(Math.PI/6)),scale(unit(lateral),.5));
 }
-export function createTutorial({beginLevel,pausePrompt,resumePrompt,getSnapshot,onExit=()=>{},formatText=t=>t}){
- const welcome=document.createElement('dialog');welcome.id='tutorialWelcome';welcome.setAttribute('aria-labelledby','tutorialWelcomeTitle');
- welcome.innerHTML='<div class="eyebrow">WHITE CAT · FLIGHT SCHOOL</div><h2 id="tutorialWelcomeTitle">Your first flight</h2><p>Five hands-on levels teach the controls, weapons and survival, followed by an example encounter. The game waits while this introduction is open.</p><p>Your reminder choice is saved in a cookie on this browser.</p><button data-start class="primary">Start tutorial</button><div class="tutorial-preferences"><button data-remind>Remind me next time</button><button data-dismiss>Don’t tell me how to fly</button></div><p data-cookie-note role="status"></p>';
- const panel=document.createElement('section');panel.id='flightTutorial';panel.hidden=true;panel.setAttribute('aria-label','Flight tutorial');
- panel.innerHTML='<div class="tutorial-levels"></div><div class="eyebrow" data-progress></div><h2 data-title></h2><p data-instruction></p><p data-result role="status"></p><div class="tutorial-actions"><button data-next>Continue</button><button data-retry>Restart level</button><button data-skip>Skip step</button><button data-exit>Exit tutorial</button></div>';
- document.body.append(welcome,panel);
- const introTitle=welcome.querySelector('h2').textContent,introCopy=welcome.querySelector('p').textContent;
- let leaving=false,active=false,level=0,step=0,events=new Set(),baseline={},complete=false;
- const path=new URL('.',location.href).pathname;
- const save=value=>{try{document.cookie=preferenceCookie(value,path);return document.cookie.includes(TUTORIAL_COOKIE+'='+value);}catch{return false;}};
- function close(value){
-  const saved=save(value);
-  welcome.querySelector('[data-cookie-note]').textContent=saved?'':'Browser cookies are unavailable. Your previous preference could not be saved.';
-  welcome.close();panel.hidden=true;active=false;resumePrompt();
-  if(leaving){leaving=false;onExit();}
+export function angleToGoal(own,goal){
+ return Math.acos(Math.max(-1,Math.min(1,dot(unit(own.velocity),goal))))*180/Math.PI;
+}
+const gestures={attitude:['KeyA','KeyD','KeyW','KeyS'],roll:['KeyQ','KeyE'],pattern:['spread','KeyV'],combat:['combat'],map:['map']};
+export function tutorialStepDone(kind,events,s,baseline,selected){
+ if(gestures[kind])return gestures[kind].every(key=>events.has(key));
+ switch(kind){
+  case 'throttle':return s.own.throttle>=.17-1e-8&&s.own.throttle<=.30+1e-8;
+  case 'velocity':return angleToGoal(s.own,baseline.goal)<=5+1e-8;
+  case 'lock':return selected==='enemy';
+  case 'fire':return (s.own.shotsFired||0)>baseline.shots;
+  case 'intercept':return s.school.interceptions>0;
+  case 'launch':return s.school.launches>baseline.launches;
+  default:return true;
  }
- function present(){
-  if(welcome.open)return;
-  if(!leaving){welcome.querySelector('h2').textContent=introTitle;welcome.querySelector('p').textContent=introCopy;}
-  pausePrompt();welcome.showModal();
- }
- function finish(won){
-  active=false;panel.hidden=true;leaving=true;
-  welcome.querySelector('h2').textContent=won?'Flight school complete':'Leaving flight school';
-  welcome.querySelector('p').textContent=(won?'You won the guided encounter. ':'')+'Choose a reminder preference to return. You can restart flight school at any time.';
-  present();
- }
- function showStep(){events=new Set();if(getSnapshot().status!=='active')beginLevel(level);const s=getSnapshot();baseline={shots:s.own.shotsFired||0,heat:s.own.railgunHeat||0,ammo:Object.values(s.own.ammo||{}).reduce((a,b)=>a+b,0)};complete=false;const item=TUTORIAL_LEVELS[level].steps[step];panel.querySelector('[data-skip]').hidden=item[2]==='victory';panel.querySelector('[data-progress]').textContent=TUTORIAL_LEVELS[level].title+' · Step '+(step+1)+' of '+TUTORIAL_LEVELS[level].steps.length;panel.querySelector('[data-title]').textContent=item[0];panel.querySelector('[data-instruction]').textContent=formatText(item[1]);panel.querySelector('[data-result]').textContent='';panel.querySelector('[data-next]').disabled=item[2]!=='continue';panel.querySelector('[data-next]').textContent='Continue';}
- function startLevel(index){const first=!active&&!leaving;leaving=false;welcome.close();active=true;panel.hidden=false;level=index;step=0;beginLevel(level,first);showStep();}
- function next(){if(++step<TUTORIAL_LEVELS[level].steps.length)showStep();else if(level+1<TUTORIAL_LEVELS.length)startLevel(level+1);else finish(true);}
- const tabs=panel.querySelector('.tutorial-levels');TUTORIAL_LEVELS.forEach((l,i)=>{const b=document.createElement('button');b.textContent=String(i+1);b.title=l.title;b.setAttribute('aria-label',l.title);b.onclick=()=>startLevel(i);tabs.append(b);});
- welcome.querySelector('[data-start]').onclick=()=>startLevel(0);welcome.querySelector('[data-remind]').onclick=()=>close('remind');welcome.querySelector('[data-dismiss]').onclick=()=>close('dismiss');welcome.addEventListener('cancel',e=>{e.preventDefault();close('remind');});
- panel.querySelector('[data-next]').onclick=()=>{if(complete||TUTORIAL_LEVELS[level].steps[step][2]==='continue')next();};panel.querySelector('[data-skip]').onclick=()=>{if(TUTORIAL_LEVELS[level].steps[step][2]!=='victory')next();};panel.querySelector('[data-retry]').onclick=()=>startLevel(level);panel.querySelector('[data-exit]').onclick=()=>finish(false);
- return {get active(){return active||welcome.open;},restart(){if(active)startLevel(level);},open:present,autoOpen(){if(tutorialPreference(document.cookie)!=='dismiss')present();},notify(event){if(active)events.add(event);},update(s){if(!active||complete)return;const kind=TUTORIAL_LEVELS[level].steps[step][2];if(tutorialStepDone(kind,events,s,baseline)){complete=true;panel.querySelector('[data-result]').textContent=kind==='victory'?'Victory · Encounter complete':'✓ Step complete';panel.querySelector('[data-next]').disabled=false;}else if(kind==='victory'&&['defeat','draw'].includes(s.status))panel.querySelector('[data-result]').textContent='Encounter ended. Restart this level to try again.';},stop(){leaving=false;active=false;complete=false;events.clear();panel.hidden=true;if(welcome.open){welcome.close();resumePrompt();}}};
 }
 
+export function createTutorial({beginFlight,pausePrompt,resumePrompt,getSnapshot,onExit,formatText,onLesson}){
+ const welcome=document.createElement('dialog');
+ welcome.id='tutorialWelcome';
+ welcome.setAttribute('aria-labelledby','tutorialWelcomeTitle');
+ welcome.innerHTML='<div class="eyebrow">WHITE CAT · FLIGHT SCHOOL</div><h2 id="tutorialWelcomeTitle">Your first flight</h2><p>Learn to steer, aim and intercept a missile in one practice flight. Use Next whenever you’re ready. A checkmark confirms each exercise.</p><button data-start class="primary">Start tutorial</button><div class="tutorial-preferences"><button data-remind>Remind me next time</button><button data-dismiss>Don’t tell me how to fly</button></div>';
+ const panel=document.createElement('section');
+ panel.id='flightTutorial';panel.hidden=true;panel.setAttribute('aria-label','Flight tutorial');
+ panel.innerHTML=`<div class="lesson-meter"><div class="eyebrow">FLIGHT SCHOOL</div>
+ <span data-progress></span><progress max="${LESSONS.length}"></progress></div>
+ <div class="lesson-copy" aria-live="polite"><h2 data-title></h2><p data-instruction></p></div>
+ <div class="lesson-actions"><div><span data-result role="status"></span><button data-next class="primary">Next</button></div><small></small></div>
+ <button data-exit aria-label="Exit tutorial" title="Exit tutorial">×</button>`;
+ document.body.append(welcome,panel);
+ const find=sel=>panel.querySelector(sel);
+ const path=new URL('.',location.href).pathname;
+ let active=false,index=0,events=new Set(),baseline={},complete=false;
+ const kind=()=>active?LESSONS[index][2]:null;
+ const firing=()=>['fire','intercept'].includes(kind());
+ function dismiss(value){
+  try{document.cookie=preferenceCookie(value,path);}catch{}
+  welcome.close();resumePrompt();
+ }
+ function present(){
+  if(active||welcome.open)return;
+  pausePrompt();welcome.showModal();
+ }
+ function clearHighlight(){
+  document.querySelectorAll('.lesson-highlight').forEach(el=>el.classList.remove('lesson-highlight'));
+ }
+ function stop(){
+  clearHighlight();active=false;panel.hidden=true;document.body.classList.remove('in-school');
+  if(welcome.open){welcome.close();resumePrompt();}
+ }
+ function finish(){stop();onExit();}
+ function refresh(){
+  if(!active)return;
+  const [title,copy]=LESSONS[index];
+  find('[data-title]').textContent=title;
+  find('[data-instruction]').textContent=formatText(copy);
+  find('[data-progress]').textContent=String(index+1).padStart(2,'0')+' / '+LESSONS.length;
+  find('progress').value=index+1;
+  find('small').textContent=formatText(firing()?'Enter':'Space or Enter');
+  find('[data-next]').textContent=index===LESSONS.length-1?'Finish':'Next';
+ }
+ function update(s,selected){
+  if(!active||!s.school)return;
+  const action=kind();
+  complete ||= tutorialStepDone(action,events,s,baseline,selected);
+  const required=gestures[action];
+  let status='';
+  if(required?.length>1)status=required.filter(key=>events.has(key)).length+'/'+required.length;
+  if(baseline.goal)status=Math.ceil(angleToGoal(s.own,baseline.goal))+'°';
+  if(action==='fire'&&s.school.hits>baseline.hits)status='Hit';
+  const result=find('[data-result]');
+  const label=complete?(status==='Hit'?'Hit ✓':'✓'):status;
+  if(result.textContent!==label)result.textContent=label;
+  result.classList.toggle('done',complete);
+  result.setAttribute('aria-label',complete?'Complete':status||'Practice');
+ }
+ function showStep(){
+  clearHighlight();events.clear();complete=false;
+  const s=getSnapshot();
+  baseline={shots:s.own.shotsFired||0,hits:s.school.hits,launches:s.school.launches};
+  if(kind()==='velocity')baseline.goal=velocityGoal(s.own);
+  for(const id of LESSONS[index][3]?.split(' ')||[])document.getElementById(id).classList.add('lesson-highlight');
+  refresh();onLesson(kind(),s);update(s);
+ }
+ function next(){
+  if(!active)return;
+  if(index===LESSONS.length-1){finish();return;}
+  index++;showStep();
+ }
+ function start(){
+  if(welcome.open)welcome.close();
+  beginFlight(!active);
+  active=true;index=0;panel.hidden=false;document.body.classList.add('in-school');
+  showStep();
+ }
+ welcome.querySelector('[data-start]').onclick=start;
+ welcome.querySelector('[data-remind]').onclick=()=>dismiss('remind');
+ welcome.querySelector('[data-dismiss]').onclick=()=>dismiss('dismiss');
+ welcome.addEventListener('cancel',e=>{e.preventDefault();dismiss('remind');});
+ find('[data-next]').onclick=()=>{find('[data-next]').blur();next();};
+ find('[data-exit]').onclick=finish;
+ return {get active(){return active||welcome.open;},get exercise(){return kind();},
+  get goal(){return active?baseline.goal:null;},get firing(){return firing();},
+  restart(){if(active)start();},open:present,autoOpen(){if(tutorialPreference(document.cookie)!=='dismiss')present();},
+  advance(code,repeat){
+   if(!active||!(code==='Enter'||(code==='Space'&&!firing())))return false;
+   if(!repeat)next();
+   return true;
+  },
+  notify(event){if(active)events.add(event);},update,refresh,stop};
+}

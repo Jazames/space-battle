@@ -1,4 +1,52 @@
-#tutorialWelcome{max-width:560px}#tutorialWelcome::backdrop{background:#010912cc}.tutorial-preferences{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}#flightTutorial{position:absolute;z-index:7;left:50%;top:205px;transform:translateX(-50%);width:min(430px,calc(100vw - 32px));padding:16px;background:#071722f2;border:1px solid #559592;border-radius:8px;box-shadow:0 10px 40px #0008}#flightTutorial[hidden]{display:none}#flightTutorial h2{font:20px system-ui;margin:9px 0}#flightTutorial p{font:13px/1.5 system-ui;margin:8px 0}#flightTutorial [data-result]{color:#9ef1c7}.tutorial-actions,.tutorial-levels{display:flex;gap:7px;flex-wrap:wrap}.tutorial-levels{margin-bottom:10px}.tutorial-actions button,.tutorial-levels button{font-size:11px;padding:7px}.tutorial-actions button:disabled{opacity:.4}@media(max-width:700px){#flightTutorial{top:320px;max-height:calc(100vh - 370px);overflow-y:auto}}
-@media(min-width:701px){#flightTutorial{top:320px}}
-
-@media(max-height:850px) and (min-width:701px){#flightTutorial{top:205px;max-height:240px;overflow-y:auto}}
+#tutorialWelcome{max-width:540px}
+#tutorialWelcome::backdrop{background:#010912cc}
+.tutorial-preferences{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.in-school{--lesson-height:92px}
+.in-school #bridge{
+ top:calc(var(--top) + var(--lesson-height));
+ --side:min(var(--split-vw,28.571vw),calc(100dvh - var(--top) - var(--lesson-height) - var(--foot) - 146px))
+}
+.in-school #bridge[data-full=F1] #pilot{width:min(100vw,100dvh - var(--top) - var(--foot) - var(--lesson-height))}
+#flightTutorial{
+ box-sizing:border-box;position:absolute;inset:var(--top) 0 auto;
+ height:var(--lesson-height);display:grid;grid-template-columns:140px 1fr 140px 32px;
+ align-items:center;gap:20px;padding:8px 16px;color:#ecf7ff;
+ background:linear-gradient(105deg,#0c2532 0%,#0a1b28 52%,#0a202b);
+ border-bottom:1px solid #3e6475;z-index:6
+}
+#flightTutorial[hidden]{display:none}
+.lesson-meter{border-right:1px solid #315163;display:grid;gap:4px;padding-right:18px}
+.lesson-meter .eyebrow{font:700 11px system-ui;letter-spacing:1.3px;color:#7ee4da}
+.lesson-meter span{font:600 15px ui-monospace,monospace;letter-spacing:1px}
+.lesson-meter progress{display:block;appearance:none;width:100%;height:3px;accent-color:#69efce;border:0}
+.lesson-meter progress::-webkit-progress-bar{background:#254353}
+.lesson-meter progress::-webkit-progress-value{background:#69efce}
+#flightTutorial h2{font:650 16px/1.25 system-ui;margin:0 0 4px}
+#flightTutorial p{font:14px/1.4 system-ui;margin:0;color:#c7dce9;max-width:92ch}
+.lesson-actions{text-align:right}
+.lesson-actions>div{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.lesson-actions small{display:block;color:#a6bfce;margin-top:5px;font:11px system-ui}
+#flightTutorial [data-next]{padding:8px 20px;font:700 14px system-ui}
+#flightTutorial [data-result]{color:#afcede;font:14px ui-monospace,monospace}
+#flightTutorial [data-result].done{color:#8dffd9;font:bold 18px system-ui}
+#flightTutorial [data-exit]{padding:0;background:transparent;border:0;color:#aac5d2;font:22px system-ui}
+#flightTutorial [data-exit]:hover{color:white}
+.lesson-highlight{outline:3px solid #ffda43!important;outline-offset:-3px}
+#bridge section.lesson-highlight::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:6;box-shadow:inset 0 0 0 3px #ffda43,inset 0 0 22px #ffda4333}
+#spreadValue.lesson-highlight,#size.lesson-highlight,#fire.lesson-highlight,#launch.lesson-highlight{outline-offset:2px}
+@media(max-width:1050px){
+ .in-school{--lesson-height:108px}
+ #flightTutorial{grid-template-columns:104px 1fr 114px 22px;gap:12px;padding-inline:10px}
+ .lesson-meter{padding-right:10px}
+ .lesson-meter .eyebrow{font-size:10px}
+ #flightTutorial p{font-size:13px}
+ #flightTutorial [data-next]{padding:7px 13px}
+}
+@media(max-width:720px){
+ .in-school{--lesson-height:128px}
+ #flightTutorial{grid-template-columns:1fr 98px 18px;gap:6px}
+ .lesson-meter{display:none}
+ #flightTutorial h2{font-size:14px}
+ #flightTutorial p{font-size:12px}
+ .lesson-copy{max-height:100%;overflow:auto}
+}

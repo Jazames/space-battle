@@ -1,21 +1,43 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {tutorialPreference,preferenceCookie,TUTORIAL_LEVELS,tutorialStepDone} from '../src/tutorial.js';
+import {tutorialPreference,preferenceCookie,LESSONS,tutorialStepDone,velocityGoal,angleToGoal} from '../src/tutorial.js';
 import {createGame,step} from '../src/sim.js';
 test('tutorial defaults to reminder and stores both explicit choices in scoped cookies',()=>{
  assert.equal(tutorialPreference(''),'remind');assert.equal(tutorialPreference('x=1; white_cat_flight_tutorial=dismiss'),'dismiss');assert.equal(tutorialPreference('white_cat_flight_tutorial=remind'),'remind');assert.equal(tutorialPreference('white_cat_flight_tutorial=unexpected'),'remind');
  for(const v of ['dismiss','remind']){const c=preferenceCookie(v,'/Space-Battle/');assert.ok(c.includes('='+v+';'));assert.ok(c.includes('Path=/Space-Battle/'));assert.ok(c.includes('Max-Age=31536000'));assert.ok(c.includes('SameSite=Lax'));}
 });
-test('five tutorial levels gate actual controls and end in an encounter',()=>{
- assert.equal(TUTORIAL_LEVELS.length,5);assert.equal(TUTORIAL_LEVELS[4].steps[0][2],'victory');
- const s={own:{throttle:0,railgunHeat:0,ammo:{conventional:12,nuclear:4,emp:8}},status:'active'},base={heat:0,ammo:24};
- assert.equal(tutorialStepDone('attitude',new Set(['pitch']),s,base),false);assert.equal(tutorialStepDone('attitude',new Set(['pitch','yaw']),s,base),true);
- assert.equal(tutorialStepDone('thrust',new Set(),s,base),false);s.own.throttle=.1;assert.equal(tutorialStepDone('thrust',new Set(),s,base),true);
- assert.equal(tutorialStepDone('fire',new Set(['fire']),s,base),false);s.own.railgunHeat=25;assert.equal(tutorialStepDone('fire',new Set(),s,base),true);
- s.own.ammo.conventional--;assert.equal(tutorialStepDone('missile',new Set(),s,base),true);
- assert.equal(tutorialStepDone('lock',new Set(),s,base),false);assert.equal(tutorialStepDone('lock',new Set(['lock']),s,base),true);
- assert.equal(tutorialStepDone('victory',new Set(),s,base),false);s.status='victory';assert.equal(tutorialStepDone('victory',new Set(),s,base),true);
-});
 test('example encounter shoots occasionally with fine rounds and modest thrust',()=>{
  const g=createGame('tutorial-encounter');for(let i=0;i<8;i++)step(g,1);
  assert.ok(g.weaponSignals.some(p=>p.owner==='enemy'));assert.ok(g.weaponSignals.filter(p=>p.owner==='enemy').length<=2);assert.ok(g.ships[1].throttle<=.05);assert.ok(g.projectiles.filter(p=>p.owner==='enemy').every(p=>p.size==='fine'));
+});
+
+test('18 lessons, highlighting the right panes and requiring every direction',()=>{
+ assert.equal(LESSONS.length,18);
+ assert.deepEqual(LESSONS.slice(2,5).map(l=>l[3]),['pilot','combat','map']);
+ const inputs=new Set(['KeyA','KeyD','KeyW','KeyQ','spread','combat']);
+ for(const action of ['attitude','roll','pattern','map'])assert.equal(tutorialStepDone(action,inputs),false);
+ for(const key of ['KeyS','KeyE','KeyV','map'])inputs.add(key);
+ for(const action of ['attitude','roll','pattern','combat','map'])assert.equal(tutorialStepDone(action,inputs),true);
+ assert.equal(tutorialStepDone(LESSONS[8][2],new Set()),true);
+});
+test('the throttle exercise accepts 17% through 30% inclusive',()=>{
+ for(const throttle of [.16,.17,.2,.3,.31]){
+  assert.equal(tutorialStepDone('throttle',null,{own:{throttle}}),throttle>=.17&&throttle<=.3);
+ }
+});
+test('the velocity goal is fixed thirty degrees outward and requires a five degree match',()=>{
+ const own={position:[0,1000,0],velocity:[100,0,0]};
+ const goal=velocityGoal(own);
+ assert.ok(Math.abs(angleToGoal(own,goal)-30)<1e-8&&goal[1]>0);
+ for(const deg of [24,25,30,35,36]){
+  const a=deg*Math.PI/180;
+  own.velocity=[20*Math.cos(a),20*Math.sin(a),0];
+  assert.equal(tutorialStepDone('velocity',null,{own},{goal}),deg>=25&&deg<=35);
+ }
+});
+test('weapon checks require a lock or accepted action, not just the key stroke',()=>{
+ const s={own:{shotsFired:3},school:{interceptions:0,launches:1}},base={shots:3,launches:1};
+ assert.equal(tutorialStepDone('lock',null,s,base,'launcher'),false);
+ assert.equal(tutorialStepDone('lock',null,s,base,'enemy'),true);
+ const check=ok=>{for(const action of ['fire','intercept','launch'])assert.equal(tutorialStepDone(action,new Set(['Space','KeyG']),s,base),ok);};
+ check(false);s.own.shotsFired++;s.school.interceptions++;s.school.launches++;check(true);
 });

@@ -20,7 +20,7 @@ export function loadSettings(storage){
   if(validKey(code))bindKey({bindings},action,code);
  }
  if(!data.bindingVersion&&bindings.throttleDown==='ControlLeft'&&!Object.values(bindings).includes('KeyZ'))bindings.throttleDown='KeyZ';
- return {invertCameraY:!!data.invertCameraY,invertShipY:!!data.invertShipY,swapMouse:!!data.swapMouse,difficulty:difficultyFor(data.difficulty),bindings,volume:Number.isFinite(data.volume)?Math.max(0,Math.min(1,data.volume)):.5};
+ return {invertCameraY:data.invertCameraY===true,invertShipY:data.invertShipY===true,swapMouse:data.swapMouse===true,difficulty:difficultyFor(data.difficulty),bindings,volume:Number.isFinite(data.volume)?Math.max(0,Math.min(1,data.volume)):.5};
 }
 export function adjustThrottle(value,direction,dt){
  return Math.max(0,Math.min(1,value+direction*dt/7));

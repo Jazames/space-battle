@@ -48,6 +48,7 @@ function instruments({ctx:g,w,h},s,zoom,selected,quality){
   else g.rect(px-10,py-10,20,20);
   g.stroke();g.fillText(label+(depth<0?' · AFT':''),clamp(px,56,w-56),py+(velocity?20:-16));
  }
+ if(s.school?.goal)mark(s.school.goal,'#65ff80','TARGET');
  if(len(own.velocity)>1)mark(own.velocity,cyan,'VEL',true);
  const origin=own.position.map((v,i)=>v+80*f[i]);
  for(const c of s.contacts||[s.contact]){
@@ -112,7 +113,11 @@ export function createCockpit(renderer,hud,settings){
  document.addEventListener('pointerdown',e=>{if(!$('more').contains(e.target))$('more').open=false;});
  $('crewButton').onclick=()=>$('crewDetails').showModal();
  $('health').onclick=()=>$('systemsButton').click();
- return {toggle,reset(){map.reset();nextPilot=0;},draw(s,now,shot){
+ return {toggle,reset(){map.reset();nextPilot=0;current=null;},draw(s,now,shot){
+  if(s.school&&!current){
+   const [a,b]=s.contacts;
+   renderer.focus(scale(add(a.position,b.position),.5),true);
+  }
   const entering=s.heist?.phase==='ambush'&&current?.heist?.phase!=='ambush';
   current=s;
   if(entering){

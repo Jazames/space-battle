@@ -50,7 +50,7 @@ export function flashWave(alert,s,k){
 }
 export function createMap(canvas,hud,focus,settings){
  const camera={...home},controls=attachOrbitControls(canvas,camera,settings);
- let radius=250000,hits=[],next=0,opening=false;
+ let radius=250000,hits=[],next=0,mode=null;
  const reset=()=>{controls.reset();Object.assign(camera,home);next=0;};
  document.getElementById('resetMap').onclick=reset;
  canvas.oncontextmenu=e=>e.preventDefault();
@@ -68,8 +68,11 @@ export function createMap(canvas,hud,focus,settings){
  canvas.ondblclick=e=>{if(settings.swapMouse)return;const hit=pick(e);if(hit)focus(hit.id);};
  return {reset,draw(s,now){
   if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
-  const wide=['intro','chase'].includes(s.heist?.phase);
-  if(wide!==opening){opening=wide;radius=wide?6500000:250000;}
+  const scaleMode=s.school?'school':['intro','chase'].includes(s.heist?.phase)?'wide':'normal';
+  if(mode!==scaleMode){
+   mode=scaleMode;
+   radius=mode==='school'?52000:mode==='wide'?6500000:250000;
+  }
   next=now+50;hits=[];
   const {ctx:g,w,h}=surface(canvas),cx=w/2,cy=h/2,k=Math.min(cx,cy)/radius;
   const {own,environment:env}=s,project=mapProjection(camera);
@@ -138,6 +141,7 @@ export function createMap(canvas,hud,focus,settings){
    g.lineTo(...screen(sub(delta,scale(normal,dot(normal,delta)))));g.stroke();
    if(!c.firm){circle(x,y,Math.max(9,c.uncertainty*k));g.stroke();}
    g.setLineDash([]);circle(x,y,4);g.fill();
+   if(s.school?.marked===c.id){g.strokeStyle='#ffdc54';circle(x,y,12);g.stroke();}
    if(hud.selected===c.id){g.strokeStyle='#9fffe8';g.strokeRect(x-9,y-9,18,18);}
    g.fillText((c.firm?'':'~ ')+km(len(delta)),x+12,y-6);
    hits.push({x,y,id:c.id});

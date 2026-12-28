@@ -81,10 +81,10 @@ function command(dt,s){
  if(!paused&&s.own.blackout<=0){throttle=adjustThrottle(throttle,(keys.ShiftLeft?1:0)-(keys.KeyZ?1:0),dt);}if(keys.KeyX)throttle=0;
  const aim=hud.aim(s);
  pendingDamage={...pendingDamage,...damageCommand()};
- return {...pendingDamage,...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot(aim.range)};
+ return {...pendingDamage,...(s.school?{exercise:tutorial.exercise,targetId:hud.selected}:{}),...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot(aim.range)};
 }
 function vitals(s){const strain=s.own.strain,crew=s.own.crew;$('crewVitals').innerHTML=crew.map(({name,strain:value,toleranceG,blackout,health=100,unconsciousSeconds=0})=>`<div class="crew-row ${value>=70?'danger':''}"><div><span>${name} · ${toleranceG.toFixed(1)} g</span><strong>${value.toFixed(0)}% strain · ${health.toFixed(0)}% health${health<=0?' · DEAD':blackout>0?' · UNCONSCIOUS '+unconsciousSeconds.toFixed(0)+'s / 120s · '+(s.own.thrust/9.80665>toleranceG?'REDUCE G':blackout.toFixed(1)+'s to wake'):''}</strong></div><div class="vital-track"><i style="width:${value}%"></i></div></div>`).join('');const severity=Math.max(0,Math.min(1,(strain-60)/40));$('bridge').style.filter=`blur(${severity*5}px)`;$('visionFade').style.opacity=severity*.95;$('blackout').style.display=s.own.blackout>0?'flex':'none';}
-function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active||!!s.heist});audio.update(s);updateAttackAlerts(s);tutorial.update(s);$('flightSchool').disabled=role!=='local'||tutorial.active;if(s.heist){
+function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active||!!s.heist});audio.update(s);updateAttackAlerts(s);tutorial.update(s,hud.selected);$('flightSchool').disabled=role!=='local'||tutorial.active;if(s.heist){
   if($('contactCards').dataset.current!==s.contact.id)contactCards.reset();
   $('contactCards').dataset.current=s.contact.id;
   contactCards.update({...s,contacts:[s.contact]});
@@ -101,7 +101,8 @@ function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial
  const aim=hud.aim(s),round=shot(aim.range);
  $('spreadValue').textContent=footprintDiameter(aim.range,round)+' m · '+formatDispersion(round.dispersion);$('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
  $('weaponStatus').textContent=paused?'PAUSED':s.railgunStatus.label;$('fire').disabled=paused||!s.railgunStatus.ready;$('weaponStatus').dataset.heatState=o.railgunOverheated||o.railgunHeat>=80?'red':'normal';
- $('launch').disabled=paused||s.status!=='active'||o.missileCooldown>0||o.weapons<=0||o.hull<=0||o.blackout>0||o.ammo[$('missile').value]<=0;$('ammoStatus').textContent=o.ammo[$('missile').value]+' remaining'+(o.missileCooldown>0?' · '+o.missileCooldown.toFixed(1)+'s':'');
+ if(s.school&&!tutorial.firing)$('fire').disabled=true;
+ $('launch').disabled=paused||(s.school&&(tutorial.exercise!=='launch'||!s.contacts.some(c=>c.id===hud.selected)))||s.status!=='active'||o.missileCooldown>0||o.weapons<=0||o.hull<=0||o.blackout>0||o.ammo[$('missile').value]<=0;$('ammoStatus').textContent=o.ammo[$('missile').value]+' remaining'+(o.missileCooldown>0?' · '+o.missileCooldown.toFixed(1)+'s':'');
  const incoming=s.incoming.filter(p=>p.eta>0&&p.closestApproach<1000).sort((a,b)=>a.eta-b.eta)[0];
  $('toast').textContent=s.status!=='active'?(s.status==='draw'?'MUTUAL DESTRUCTION':s.status==='victory'?'VICTORY':'VESSEL LOST')+' · Restart to fly again':paused?'SIMULATION PAUSED':s.time-o.lastIntercept<1.5?'POINT DEFENSE · INTERCEPT CONFIRMED':incoming?'INCOMING · closest approach '+incoming.eta.toFixed(1)+'s · '+incoming.closestApproach.toFixed(0)+'m':o.components.some(c=>c.health<25)?'CRITICAL COMPONENT DAMAGE':o.hull<50?'HULL DAMAGE · '+o.hull.toFixed(0)+'% REMAINING':'';
  for(const id of ['epochDate','orbitBody','orbitAltitude','orbitPhase','orbitInclination','applyLocation','restart','scenario','pause'])$(id).disabled=role==='guest';$('locationButton').disabled=tutorial.active||!!s.heist;vitals(s);const audit=$('aiAudit');if(!audit.hidden)audit.textContent=role==='local'?JSON.stringify(game.aiDebug,null,2):'AI audit is available in local scenarios only.';
@@ -124,7 +125,12 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
    if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
    lastSnapshot=snapshot(game);networkClock+=dt;if(role==='host'&&peer.ready&&networkClock>=.05){encoder.send(snapshot(game,'enemy'),(packet,encoded)=>peer.send(packet,encoded),matchId);networkClock=0;}
   }
-  const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);cockpit.draw(current,now,shot(hud.aim(current).range));if(now>=nextHUDAt){updateHUD(current);nextHUDAt=now+100;}
+  const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);
+  if(current.school){
+   current.school.goal=tutorial.goal;
+   current.school.marked=['lock','fire'].includes(tutorial.exercise)?'enemy':tutorial.exercise==='launch'?'launcher':null;
+  }
+  cockpit.draw(current,now,shot(hud.aim(current).range));if(now>=nextHUDAt){updateHUD(current);nextHUDAt=now+100;}
  }
  requestAnimationFrame(frame);
 }
@@ -142,6 +148,7 @@ document.addEventListener('keydown',e=>{
  if(/^F[1-4]$/.test(code)){if(!e.repeat)cockpit.toggle(code);return;}
  if(code==='KeyP'){if(!e.repeat)$('pause').click();return;}
  if(isPaused())return;
+ if(tutorial.advance(code,e.repeat))return;
  if(code==='KeyR'){if(!e.repeat)$('resetMap').click();return;}
  if(code==='KeyL'&&!e.repeat&&lastSnapshot?.heist?.window){heistUI.ask();return;}
  if(code==='Minus'||code==='Equal'){changeDispersion(code==='Minus'?-120:120);return;}
@@ -216,9 +223,31 @@ const tutorial=createTutorial({
  pausePrompt(){tutorialWasPaused=paused;paused=true;keys={};pendingFire=pendingLaunch=false;$('pause').textContent='Resume';},
  resumePrompt(){paused=tutorialWasPaused;$('pause').textContent=paused?'Resume':'Pause';},
  onExit(){
-  if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;tutorialLoadout=null;}
+  if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;$('delay').value=tutorialLoadout.delay;$('missile').value=tutorialLoadout.payload;tutorialLoadout=null;}
   if(returnToMenu)$('mainMenuButton').click();else reset();},
- beginLevel(level,first){$('locationButton').disabled=true;if(first){returnToMenu=menuOpen;tutorialLoadout={dispersion,size:$('size').value};}menu.hide();menuOpen=false;audio.unlock();reset(level===4?'tutorial-encounter':'training');if(level===4){game.ships[1].hull=40;game.tracks.player.hull=40;dispersion=.0005;$('size').value='large';}keys={};}
+ beginFlight(first){
+  if(first){
+   returnToMenu=menuOpen;
+   tutorialLoadout={dispersion,size:$('size').value,delay:$('delay').value,payload:$('missile').value};
+  }
+  if($('bridge').dataset.full)cockpit.toggle($('bridge').dataset.full);
+  menu.hide();menuOpen=false;audio.unlock();
+  dispersion=.008;$('size').value='medium';$('delay').value=.2;$('missile').value='conventional';
+  reset('flight-school');
+ },
+ onLesson(kind,s){
+  clearActions();
+  if(['lock','launch'].includes(kind)){
+   const target=s.contacts.find(c=>c.id===(kind==='lock'?'enemy':'launcher'));
+   hud.select(null);
+   renderer.focus(target.position,true);
+  }
+  if(kind==='intercept'){
+   hud.select(null);
+   // Give the practice missile a predictable approach and a useful starting loadout.
+   throttle=0;dispersion=0;$('size').value='fine';$('delay').value=.2;
+  }
+ }
 });
 $('systemsButton').addEventListener('click',()=>tutorial.notify('systems'));
 $('flightSchool').onclick=()=>{if(role!=='local'||tutorial.active)return;$('helpDialog').close();tutorial.open();};
@@ -227,7 +256,7 @@ function refreshControls(){game.aiDifficulty=settings.difficulty;audio.setVolume
  $('launch').textContent='Launch missile · '+keyLabel(settings.bindings.launch);
  for(const button of document.querySelectorAll('[data-view]'))button.textContent=formatControls(button.dataset.view,settings)+' ⛶';
  document.querySelector('[data-leela]').firstChild.textContent=formatControls('Ask Leela to blast the ship in a random direction (press L)',settings);
- tutorial.refresh?.();
+ tutorial.refresh();
 }
 let optionsWasPaused=false;
 const options=createOptions(settings,{onChange:refreshControls,onOpen(){optionsWasPaused=paused;if(role==='local')paused=true;keys={};audio.unlock();},onClose(){if(role==='local')paused=optionsWasPaused;}});
