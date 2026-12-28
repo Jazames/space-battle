@@ -16,7 +16,7 @@ export function interceptSolution(missile,track,gravity=[0,0,0]){
 function observe(g,p){const targetId=p.targetId,frames=g.history||[];for(let i=frames.length-1;i>=0;i--){const frame=frames[i],target=frame.ships.find(s=>s.id===targetId);if(!target||g.time-frame.time<len(sub(target.position,p.position))/C)continue;const age=g.time-frame.time;p.lock=target.hull>0;if(p.lock)p.track={position:add(target.position,add(scale(target.velocity,age),scale(target.acceleration,.5*age*age))),velocity:add(target.velocity,scale(target.acceleration,age)),acceleration:[...target.acceleration],time:frame.time};return;}}
 export function missileAcceleration(g,p,dt,gravity){
  observe(g,p);p.burning=false;
- for(const pulse of g.weaponSignals||[]){if(pulse.owner!==p.targetId||pulse.time<p.launchedAt||p.seenFire.includes(pulse.id)||g.time-pulse.time<len(sub(pulse.position,p.position))/C)continue;p.seenFire.push(pulse.id);
+ for(const pulse of p.practice?[]:g.weaponSignals||[]){if(pulse.owner!==p.targetId||pulse.time<p.launchedAt||p.seenFire.includes(pulse.id)||g.time-pulse.time<len(sub(pulse.position,p.position))/C)continue;p.seenFire.push(pulse.id);
   if(p.evadeRemaining<=0&&p.burnRemaining>0){const path=unit(sub(p.velocity,p.referenceVelocity)),axis=len(path)>.01?path:p.forward,ref=Math.abs(axis[1])<.9?[0,1,0]:[1,0,0],u=unit(cross(axis,ref)),v=cross(axis,u),angle=Math.random()*Math.PI*2;p.evadeDirection=add(scale(u,Math.cos(angle)),scale(v,Math.sin(angle)));p.evadeRemaining=2+Math.random()*3;p.evadeDuration=p.evadeRemaining;}
  }
  if(p.burnRemaining<=1e-9){p.burnRemaining=0;p.guidance='coasting';return [0,0,0];}

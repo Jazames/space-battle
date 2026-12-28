@@ -1,3 +1,4 @@
+import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
 import {advanceCloud} from './cloud-gravity.js';
@@ -29,7 +30,8 @@ export function segmentDistance(a,b,p){const d=sub(b,a);return len(sub(add(a,sca
 const clone=x=>JSON.parse(JSON.stringify(x));
 const aiScenarios=new Set(['duel','dogfight','tutorial-encounter']);
 export function createGame(scenario='training',options={}){
- const heist=scenario==='sedna-heist';
+ const heist=scenario==='sedna-heist',school=scenario==='flight-school';
+ if(school)options={body:'Sedna',altitudeKm:2500,models:{player:'white-cat',enemy:'Black-Cat'}};
  if(heist)options={body:'Sedna',altitudeKm:100};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
@@ -38,16 +40,18 @@ export function createGame(scenario='training',options={}){
   const model=shipModel(options.models?.[ship.id]);
   ship.model=model.id;ship.name=model.name;
  }
+ if(school)schoolFormation(ships);
  if(heist)formation(ships,environment);
  const g={scenario,environment,time:0,status:'active',ships,projectiles:[],events:[],tracks:{},nextId:1,commands:{},history:[]};
  initializeCombat(g);for(const s of ships){s.crew=createCrew();initializeSystems(s);initializeSensors(s);s.damage.chemical={fuel:100,health:100};s.driveMode='fusion';s.radius=140;}
  for(const s of ships){
   const other=ships.find(t=>t!==s);
   const outbound=s.id==='enemy'&&aiScenarios.has(scenario)&&fliesOutbound(s.model);
-  initializeFlight(s,outbound?sub(s.position,other.position):sub(other.position,s.position));
+  initializeFlight(s,s.schoolForward??(outbound?sub(s.position,other.position):sub(other.position,s.position)));
  }
  for(const s of ships){const t=ships.find(t=>t!==s);s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={model:t.model,position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:[...t.forward],up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
  if(scenario==='dogfight')for(const s of ships){s.throttle=.15;s.thrust=MAX_FUSION_ACCELERATION*.15;s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);const other=ships.find(t=>t!==s);g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;}
+ if(school)beginSchool(g);
  if(heist)startHeist(g);
  recordHistory(g);return g;
 }
@@ -79,7 +83,8 @@ function queueDefense(g,old,starts,hits){
  }
 }
 function tick(g,dt,inputs){
- const player=g.heist?heistInput(g,inputs.player??{},dt):inputs.player;
+ const player=g.heist?heistInput(g,inputs.player??{},dt):g.school?schoolInput(g,inputs.player??{}):inputs.player;
+ const leadVelocity=g.school&&[...g.ships[0].velocity];
  if(g.heist&&!player)return;
  const previousSecond=Math.floor(g.time+1e-8);g.time+=dt;
  if(Math.floor(g.time+1e-8)!==previousSecond){const {date,body,altitudeKm,phaseDeg,inclinationDeg}=g.environment;g.environment=createEnvironment({date,body,altitudeKm,phaseDeg,inclinationDeg},Math.floor(g.time+1e-8));}
@@ -89,6 +94,7 @@ function tick(g,dt,inputs){
  for(const s of g.ships){
   const active=g.heist?.phase!=='defeat'&&s.hull>0&&(!!g.heist||!(g.tracks[s.id].destroyed||(g.tracks[s.id].firm&&g.tracks[s.id].hull<=0)));
   let c=active?(inputs[s.id]||g.commands[s.id]||{}):{throttle:0};
+  if(g.school&&s.id==='player'&&active)c=player;
   if(g.heist&&active){
    if(s.id==='player')c=player;
    else{
@@ -132,6 +138,10 @@ function tick(g,dt,inputs){
    if(c.emp&&s.empCooldown<=0){s.empCooldown=20;for(const v of g.ships)applyEMP(v,6);g.events.push({time:g.time,type:'emp',owner:s.id});}
   }
   if(g.heist&&s.id!=='player'&&s.orders){s.orders.fire=false;s.orders.launch=false;}
+  if(g.school&&s.station){
+   s.properAcceleration=followStudent(s,g.ships[0],old.player,leadVelocity);
+   s.thrust=s.engineThrust=len(s.properAcceleration);
+  }
   s.orbitMu=g.environment.mu;Object.assign(s,orbitalStep(s.position,s.velocity,dt,g.environment.mu,s.properAcceleration,gravityStart,0,gravityEnd));s.gravityContext=gravityContext?{...gravityContext,offset:gravityContext.offset+dt}:null;s.gravity=sub(s.acceleration,s.properAcceleration);
   if(len(s.position)<g.environment.radius&&s.hull>0)destroy(g,s,'surface');
  }
@@ -170,6 +180,7 @@ function tick(g,dt,inputs){
    if(missile.kind!=='missile'){removed.add(missile.id);continue;}
   }
   g.events.push({time:g.time,type:'missile-intercepted',owner:defender?.id??round.owner,position:[...missile.position]});
+  if(g.school&&missile.id===g.school.drillId&&round?.owner==='player')g.school.interceptions++;
   const champ=g.heist&&missile.payload==='emp'&&missile.owner!=='player';
   if(missile.payload==='conventional'||champ){
    removed.add(missile.id);
@@ -219,7 +230,7 @@ export function snapshot(g,viewer='player'){
  const velocity=elapsed?add(tr.velocity,scale(a,elapsed)):[...tr.velocity];
  return {id:target.id,model:target.model,name:target.name,position,velocity,acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  };
- const contact=asContact(tr),contacts=g.heist?Object.values(g.heist.contacts).filter(t=>!t.hidden).map(asContact):[contact];
+ const contact=asContact(tr),contacts=g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):[contact];
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const projectiles=observedProjectiles(g,own);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});
@@ -242,7 +253,7 @@ export function snapshot(g,viewer='player'){
  for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
  const knownDestroyed=tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 

@@ -16,7 +16,7 @@ export function applyEMP(ship,cameraSeconds){
  ship.cameraBlackout=Math.max(ship.cameraBlackout||0,cameraSeconds);
  ship.sensorBlackout=Math.max(ship.sensorBlackout||0,2*cameraSeconds);
 }
-export function blast(g,position,kind,owner,source=null){const w=WEAPONS[kind];event(g,kind,position,(w.radius||w.emp),owner,kind==='nuclear'?source?.velocity:undefined);if(kind==='nuclear'&&source?.destroyed)g.effects.at(-1).destroyedShip=source.id;g.events.push({time:g.time,type:kind,owner,position:[...position]});for(const s of g.ships){if(s.destroyed)continue;const d=len(sub(s.position,position));if(w.emp&&d<w.emp)applyEMP(s,g.heist?10:6);if(w.radius&&d<w.radius){const damage=w.damage*(1-d/w.radius);s.hull=Math.max(0,s.hull-damage);for(const jet of s.rcs?.thrusters||[])damageThruster(s,jet.id,damage);for(const c of s.components)c.health=Math.max(0,c.health-damage*.35);sync(s);if(s.damage){damageSystem(s,'cooling',damage*.25);damageSystem(s,'power',damage*.2);if(damage>10)addBreach(s,[35,0,0],damage*.00002);}if(s.hull<=0)destroy(g,s,owner);}}}
+export function blast(g,position,kind,owner,source=null){const w=WEAPONS[kind];event(g,kind,position,(w.radius||w.emp),owner,kind==='nuclear'?source?.velocity:undefined);if(kind==='nuclear'&&source?.destroyed)g.effects.at(-1).destroyedShip=source.id;g.events.push({time:g.time,type:kind,owner,position:[...position]});if(g.school)return;for(const s of g.ships){if(s.destroyed)continue;const d=len(sub(s.position,position));if(w.emp&&d<w.emp)applyEMP(s,g.heist?10:6);if(w.radius&&d<w.radius){const damage=w.damage*(1-d/w.radius);s.hull=Math.max(0,s.hull-damage);for(const jet of s.rcs?.thrusters||[])damageThruster(s,jet.id,damage);for(const c of s.components)c.health=Math.max(0,c.health-damage*.35);sync(s);if(s.damage){damageSystem(s,'cooling',damage*.25);damageSystem(s,'power',damage*.2);if(damage>10)addBreach(s,[35,0,0],damage*.00002);}if(s.hull<=0)destroy(g,s,owner);}}}
 function sync(s){for(const name of ['weapons','engines'])s[name]=s.components.find(c=>c.id===name).health;}
 export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull=0;s.thrust=0;s.throttle=0;s.properAcceleration=[0,0,0];for(const crew of s.crew||[])crew.health=0;g.events.push({time:g.time,type:'destroyed',target:s.id,owner,position:[...s.position]});
  // Match adjudication survives both effect expiry and the rolling combat log.
@@ -44,6 +44,12 @@ export function penetrate(g,p,s,before,oldPosition){
   if(!intervals.length)return false;
   if(g.heist&&s.id==='player'&&p.payload==='emp'&&p.owner!=='player')g.heist.champHit=true;
   const t=Math.min(...intervals.map(h=>h[0])),point=add(start,scale(sub(end,start),t));blast(g,toWorld(s,point),p.payload,p.owner,p);return true;
+ }
+ if(g.school){
+  if(!hit&&!gunHit)return false;
+  impact(g,s,add(start,scale(sub(end,start),hit?.interval[0]??gunHit[0])),5,p.owner);
+  if(p.owner==='player')g.school.hits++;
+  return true;
  }
  const jets=(s.rcs?.thrusters||[]).map(t=>({t,h:sphereInterval(start,end,t.position,1.2)})).filter(x=>x.h&&(!hit||x.h[0]<=hit.interval[0])).sort((a,b)=>a.h[0]-b.h[0]);
  if(jets.length){damageThruster(s,jets[0].t.id,rawEnergy*35);impact(g,s,jets[0].t.position,3,p.owner);if(p.size==='fine'||!hit)return true;}
@@ -83,7 +89,7 @@ export function penetrate(g,p,s,before,oldPosition){
  if(s.damage.systems.structure<=0){destroy(g,s,p.owner);return true;}
  return penetration.energy<.5;
 }
-export function launchMissile(g,s,c,aim){const payload=Object.hasOwn(WEAPONS,c.missile)?c.missile:'conventional';if(!c.launch||s.missileCooldown>0||s.weapons<=0||s.ammo[payload]<=0||s.hull<=0||s.blackout>0)return;const w=WEAPONS[payload];g.projectiles.push(createMissile(g,s,payload,aim));s.ammo[payload]--;s.missileCooldown=5;s.emittingUntil=g.time+5;}
+export function launchMissile(g,s,c,aim){const payload=Object.hasOwn(WEAPONS,c.missile)?c.missile:'conventional';if(!c.launch||s.missileCooldown>0||s.weapons<=0||s.ammo[payload]<=0||s.hull<=0||s.blackout>0)return;const w=WEAPONS[payload];g.projectiles.push(createMissile(g,s,payload,aim));if(g.school&&s.id==='player')g.school.launches++;s.ammo[payload]--;s.missileCooldown=5;s.emittingUntil=g.time+5;}
 export function splitRound(g,p){
  const n=p.fragmentCount;if(n<=1)return [p];p.seed??=(Math.random()*4294967296)>>>0;
  if(p.shotId!==undefined){g.shotSpecs??={};g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'fragment',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:n,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:g.nextId};}

@@ -161,6 +161,8 @@ Intercept forecasts have no fixed 90-second horizon: the solver bounds all finit
 
 ## Flight school
 
+The training formation flies over Sedna with a target 14 km away and a second craft about 24 km away. Both match your acceleration. Practice weapons record real collisions without damage. The incoming conventional missile takes about 25 seconds on a steady coast, flies without evasive maneuvers and retries after a miss.
+
 First-time visits show a paused tutorial invitation. Five selectable hands-on levels cover camera/attitude, thrust/crew, aiming and intercept lock, weapons/systems, and a guided 30 km encounter. Steps check the corresponding input or simulation outcome; each can be retried or skipped. The example opponent uses low thrust and occasional fine-fragment fire. Controls → Flight school reopens the tutorial. The reminder choice is stored in a path-scoped SameSite=Lax cookie for one year: Remind me next time shows the invitation on the next page load; Don’t tell me how to fly suppresses it. Tutorial progress itself is session-only.
 
 ## Game menu and onboard audio
