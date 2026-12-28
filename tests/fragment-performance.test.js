@@ -35,3 +35,23 @@ test('AI ignores own shards before copying observations but keeps hostile observ
  const o=aiObservation(own,g.tracks.player,0,[p,enemy]);assert.deepEqual(o.projectiles.map(p=>p.id),[2]);
  enemy.position[0]=9;assert.equal(o.projectiles[0].position[0],0);
 });
+
+test('rounds and fragments sweep through moving hulls even with both endpoints outside',()=>{
+ // At 36 km/s relative speed the projectile crosses 600 m in a single physics tick.
+ for(const optimizations of [true,false])for(const kind of ['round','fragment']){
+  for(const index of [0,1])for(const offset of [0,80]){
+   const g=createGame(),target=g.ships[index],owner=g.ships[1-index].id;
+   g.optimizations=optimizations;
+   target.velocity=[24000,0,0];
+   const start=toWorld(target,[-20,0,0]);start[0]+=300;start[1]+=offset;
+   const p={id:g.nextId++,shotId:g.nextId++,owner,kind,size:'large',damage:65,
+    position:start,velocity:[-12000,0,0],delay:1,age:0,lifetime:35};
+   g.projectiles=[p];
+   assert.ok(start[0]-target.position[0]>target.radius);
+   step(g,1/60,{player:{},enemy:{}});
+   assert.ok(target.position[0]-p.position[0]>target.radius);
+   assert.equal(target.hull<=0,offset===0,`${kind} from ${owner}, offset ${offset}, optimizations ${optimizations}`);
+   assert.equal(g.projectiles.length,offset===0?0:1);
+  }
+ }
+});
