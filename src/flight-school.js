@@ -4,23 +4,28 @@ import {createMissile,MISSILE_ACCELERATION} from './missiles.js';
 // Match the chosen station to the conventional missile's ejection speed,
 // launcher offset and powered flight when the player holds a steady coast.
 const launchRange=120+100*25+.5*MISSILE_ACCELERATION*25**2;
+const approach=[-1,0,0],skyUp=[0,0,1];
 export function schoolFormation(ships){
  const [player,first]=ships;
  const second=structuredClone(first);
  ships.push(second);
- const forward=unit(player.velocity),up=unit(player.position),side=unit(cross(up,forward));
- player.schoolForward=forward;
+ // Approach over the lit face of the rings. A circular orbit here is nearly
+ // 16 km/s, too fast for a short 30-degree velocity exercise at 20% thrust.
+ const side=unit(cross(skyUp,approach));
+ for(const ship of ships)ship.velocity=scale(approach,150);
+ player.schoolForward=approach;
  for(const [ship,id,name,range,angle] of [
-  [first,'enemy','Practice target',14000,.15],
-  [second,'launcher','Missile trainer',launchRange,.65]
+  [first,'enemy','Practice target',14000,.05],
+  [second,'launcher','Missile trainer',launchRange,.5]
  ]){
-  const direction=unit(add(forward,add(scale(up,.32),scale(side,angle))));
+  const direction=unit(add(approach,add(scale(skyUp,.16),scale(side,angle))));
   Object.assign(ship,{id,name,station:scale(direction,range),position:add(player.position,scale(direction,range))});
  }
 }
 
 export function beginSchool(g){
  const [player,...ships]=g.ships;
+ player.up=[...skyUp];
  const contacts={};
  for(const s of ships){
   contacts[s.id]={id:s.id,model:s.model,name:s.name,firm:true,uncertainty:1,time:0,hull:s.hull,

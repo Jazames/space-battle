@@ -31,7 +31,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const aiScenarios=new Set(['duel','dogfight','tutorial-encounter']);
 export function createGame(scenario='training',options={}){
  const heist=scenario==='sedna-heist',school=scenario==='flight-school';
- if(school)options={body:'Sedna',altitudeKm:2500,models:{player:'white-cat',enemy:'Black-Cat'}};
+ if(school)options={body:'Saturn',date:'2104-03-14',altitudeKm:95000,phaseDeg:287,inclinationDeg:90,models:{player:'white-cat',enemy:'Black-Cat'}};
  if(heist)options={body:'Sedna',altitudeKm:100};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};

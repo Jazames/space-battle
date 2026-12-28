@@ -162,7 +162,7 @@ Intercept forecasts have no fixed 90-second horizon: the solver bounds all finit
 
 ## Flight school
 
-The training formation flies over Sedna with a target 14 km away and a second craft about 24 km away. Both match your acceleration. Practice weapons record real collisions without damage. The incoming conventional missile takes about 25 seconds on a steady coast, flies without evasive maneuvers and retries after a miss.
+The training formation starts 95,000 km above Saturn, beyond the main rings. The ships approach at 150 m/s so the velocity exercise is practical at low thrust. A target 14 km away and a second craft about 24 km away match your acceleration. Practice weapons record real collisions without damage. The incoming conventional missile takes about 25 seconds on a steady coast, flies without evasive maneuvers and retries after a miss.
 
 Flight school runs 18 steps in one continuous flight. Start from the main menu or Controls → Flight school. The first dogfight also offers a reminder. Your reminder preference is stored in a path-scoped cookie for one year.
 
