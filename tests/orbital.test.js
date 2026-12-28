@@ -1,3 +1,4 @@
+import {playerShot} from '../src/ballistics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {predictedIntercept,initializeFlight} from '../src/flight.js';
@@ -29,7 +30,7 @@ test('a fired long orbital round survives and strikes the simulated target hull'
  for(let i=0;i<8;i++)initializeFlight(own,predictedIntercept(own,target).direction);
  const lead=predictedIntercept(own,target);assert.ok(lead.time>90);
  Object.assign(g.tracks.player,{position:[...target.position],velocity:[...target.velocity],acceleration:[...target.acceleration]});
- step(g,.001,{player:{fire:true,throttle:0,shot:{delay:10,dispersion:0,size:'large'}},enemy:{throttle:0}});
+ step(g,.001,{player:{fire:true,throttle:0,aimRange:lead.distance,shot:playerShot(lead.distance,100,'medium')},enemy:{throttle:0}});
  assert.ok(g.projectiles.length>0);let hit=false;
  for(let i=0;i<Math.ceil(lead.time+2);i++){step(g,1,{player:{throttle:0},enemy:{throttle:0}});hit ||= g.effects.some(e=>e.type==='impact'&&e.owner==='player');}
  assert.ok(hit,'curved trajectory must intersect the real simulation hull');
@@ -61,7 +62,7 @@ test('long Galilean intercept hits actual simulation using the moving Jupiter di
  for(let i=0;i<8;i++)initializeFlight(own,predictedIntercept(own,target).direction);
  const lead=predictedIntercept(own,target);assert.ok(lead.time>90);
  Object.assign(g.tracks.player,{position:[...target.position],velocity:[...target.velocity],acceleration:[...target.acceleration]});
- step(g,.001,{player:{fire:true,throttle:0,shot:{delay:10,dispersion:0,size:'large'}},enemy:{throttle:0}});
+ step(g,.001,{player:{fire:true,throttle:0,aimRange:lead.distance,shot:playerShot(lead.distance,100,'medium')},enemy:{throttle:0}});
  let hit=false;for(let i=0;i<Math.ceil(lead.time+2);i++){step(g,1,{player:{throttle:0},enemy:{throttle:0}});hit ||= g.effects.some(e=>e.type==='impact'&&e.owner==='player');}
  assert.ok(hit,'moving-parent prediction and real simulation must share the trajectory');
 });

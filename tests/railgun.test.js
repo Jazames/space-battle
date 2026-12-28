@@ -1,4 +1,4 @@
-import {playerDispersion,formatDispersion,RAILGUN_SPEED} from '../src/ballistics.js';
+import {playerShot,footprintDiameter,maximumDiameter,FRAGMENT_ANGLE,RAILGUN_SPEED} from '../src/ballistics.js';
 import {railgunStatus} from '../src/railgun.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,12 +41,42 @@ test('dense fragmentation retains enough capacity for successive volleys',()=>{c
 
 test('delayed rounds reserve their full fragment load',async()=>{const {projectileLoad}=await import('../src/ballistics.js');assert.equal(projectileLoad([{kind:'round',fragmentCount:1536},{kind:'round',fragmentCount:512},{kind:'fragment'},{kind:'missile'}]),2050);});
 
-test('minimum player footprint follows shot travel after breakup at all long ranges',()=>{
+test('dispersion varies breakup time at one cone angle across ranges',()=>{
  for(const range of [10000,500000,3247260,6000000]){
-  const delay=.2,angle=playerDispersion(0,range,delay);
-  assert.ok(Math.abs(2*(range-delay*RAILGUN_SPEED)*Math.tan(angle)-100)<1e-8);
-  assert.ok(parseFloat(formatDispersion(angle))>0);
-  assert.equal(playerDispersion(.008,range,delay),.008);
+  const narrow=playerShot(range,0,'large'),wide=playerShot(range,500,'fine');
+  assert.equal(narrow.dispersion,FRAGMENT_ANGLE);
+  assert.equal(wide.dispersion,narrow.dispersion);
+  assert.ok(narrow.delay>wide.delay);
+  assert.ok(Math.abs(footprintDiameter(range,narrow)-100)<1e-8);
+  assert.ok(Math.abs(footprintDiameter(range,wide)-500)<1e-8);
  }
- assert.equal(playerDispersion(0,1000,1),.12);
+ const close=playerShot(300,100,'medium');
+ assert.equal(close.delay,0);
+ assert.equal(footprintDiameter(300,close),maximumDiameter(300));
+});
+
+test('fragments reach the selected diameter even when breakup falls between ticks',()=>{
+ for(const width of [100,300,500]){
+  const g=createGame(),range=6000,flightTime=range/RAILGUN_SPEED;
+  g.environment.mu=0;g.environment.gravityContext=null;
+  const shot=playerShot(range,width,'medium');
+  step(g,1/60,{player:{fire:true,aimRange:range,shot}});
+  assert.equal(g.projectiles[0].kind,'round');
+  step(g,flightTime-1/60);
+  const first=g.projectiles[0],spec=g.shotSpecs[first.shotId];
+  assert.equal(spec.phase,'fragment');
+  assert.ok(Math.abs(spec.time-spec.firedAt-shot.delay)<1e-9);
+  const centre=first.origin.map((x,i)=>x+first.initialVelocity[i]*flightTime);
+  const radius=Math.max(...g.projectiles.map(p=>Math.hypot(...p.position.map((x,i)=>x-centre[i]))));
+  assert.ok(radius>width*.49&&radius<=width*.5+.001,`${width} m shot reached radius ${radius}`);
+ }
+});
+
+test('a long-range shot keeps its fuse and survives until the selected intercept',()=>{
+ const g=createGame(),aimRange=800000,shot=playerShot(aimRange,100,'medium');
+ step(g,1/60,{player:{fire:true,aimRange,shot}});
+ const p=g.projectiles[0];
+ assert.ok(p.delay>99);
+ assert.equal(p.delay,shot.delay);
+ assert.ok(p.lifetime>aimRange/RAILGUN_SPEED);
 });

@@ -43,7 +43,7 @@ test('medium chooses different evasive directions for different random draws',()
  assert.equal(first.tactic,'evade');assert.equal(second.tactic,'evade');assert.ok(first.yaw*second.yaw<0);assert.equal(first.launch,false);assert.equal(second.launch,false);
 });
 
-test('AI sizes moderate footprint at intercept and caps uncertainty-driven spread',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js');const o=setup();const command=(time,uncertainty=0)=>tacticalCommand(o.own,{...o.track,uncertainty},0,{},()=>({direction:o.own.gunDirection,time,distance:8000*time,reachable:true}));const diameter=c=>2*Math.tan(c.shot.dispersion)*8000*(c.flightTime-c.shot.delay);for(const t of [1,5,20,120]){const c=command(t);c.flightTime=t;assert.ok(diameter(c)>=150-1e-8&&diameter(c)<=300+1e-8);assert.equal(c.shot.size,'medium');}const clear=command(5),uncertain=command(5,1000);assert.ok(uncertain.shot.dispersion>clear.shot.dispersion);assert.ok(Math.abs(2*Math.tan(uncertain.shot.dispersion)*8000*(5-uncertain.shot.delay)-300)<1e-8);});
+test('AI sizes moderate footprint at intercept and caps uncertainty-driven spread',async()=>{const {tacticalCommand}=await import('../src/ai-tactics.js');const o=setup();const command=(time,uncertainty=0)=>tacticalCommand(o.own,{...o.track,uncertainty},0,{},()=>({direction:o.own.gunDirection,time,distance:8000*time,reachable:true}));const diameter=c=>2*Math.tan(c.shot.dispersion)*8000*(c.flightTime-c.shot.delay);for(const t of [1,5,20,120]){const c=command(t);c.flightTime=t;assert.ok(diameter(c)>=150-1e-8&&diameter(c)<=300+1e-8);assert.equal(c.shot.size,'medium');}const clear=command(5),uncertain=command(5,1000);assert.equal(uncertain.shot.dispersion,clear.shot.dispersion);assert.ok(uncertain.shot.delay<clear.shot.delay);assert.ok(Math.abs(2*Math.tan(uncertain.shot.dispersion)*8000*(5-uncertain.shot.delay)-300)<1e-8);});
 
 test('close precision fire narrows the spread without changing the hull-specific grade',async()=>{
  const {tacticalCommand}=await import('../src/ai-tactics.js'),o=setup(),state={};
@@ -54,7 +54,8 @@ test('close precision fire narrows the spread without changing the hull-specific
  const precise=command(1.2);
  assert.equal(precise.shot.size,'medium');
  assert.equal(precise.tactic,'precision-fire');
- assert.ok(precise.shot.dispersion<initial.shot.dispersion);
+ assert.equal(precise.shot.dispersion,initial.shot.dispersion);
+ assert.ok(precise.shot.delay>initial.shot.delay);
  assert.equal(command(1.6,100).tactic,'engage');
 });
 

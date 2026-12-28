@@ -90,8 +90,8 @@ export function penetrate(g,p,s,before,oldPosition){
  return penetration.energy<.5;
 }
 export function launchMissile(g,s,c,aim){const payload=Object.hasOwn(WEAPONS,c.missile)?c.missile:'conventional';if(!c.launch||s.missileCooldown>0||s.weapons<=0||s.ammo[payload]<=0||s.hull<=0||s.blackout>0)return;const w=WEAPONS[payload];g.projectiles.push(createMissile(g,s,payload,aim));if(g.school&&s.id==='player')g.school.launches++;s.ammo[payload]--;s.missileCooldown=5;s.emittingUntil=g.time+5;}
-export function splitRound(g,p){
+export function splitRound(g,p,time=g.time){
  const n=p.fragmentCount;if(n<=1)return [p];p.seed??=(Math.random()*4294967296)>>>0;
- if(p.shotId!==undefined){g.shotSpecs??={};g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'fragment',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:n,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:g.nextId};}
+ if(p.shotId!==undefined){g.shotSpecs??={};g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'fragment',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:n,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time,position:[...p.position],velocity:[...p.velocity],baseId:g.nextId};}
  return Array.from({length:n},(_,i)=>({...p,id:g.nextId++,kind:'fragment',fragmentIndex:i,visual:i%Math.max(1,Math.ceil(n/96))===0,fragmentCount:1,damage:{fine:3,medium:7,large:24}[p.size],position:[...p.position],velocity:fragmentVelocity(p,i),radius:0}));
 }

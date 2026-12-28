@@ -24,7 +24,7 @@
 
 ## Railgun terms and measured coverage
 
-In the supplied *Theft of Fire* EPUB, dispersion describes shot patterns. The text also refers separately to fragment count and cloud density. It does not use “fragmentation” or “coarse” as named settings. The game uses **dispersion** for pattern diameter and **fragmentation** for fragment grade. The dock also shows the corresponding angular setting in milliradians.
+In the supplied *Theft of Fire* EPUB, dispersion describes shot patterns. The text also refers separately to fragment count and cloud density. It does not use “fragmentation” or “coarse” as named settings. The game uses **dispersion** for pattern diameter and **fragmentation** for fragment grade. The dock shows the automatic breakup delay in seconds. The cone half-angle stays at 120 mrad as the width changes.
 
 | Fragmentation | Fragments per shot | Suggested dispersion | Sampled White Cat hull hits |
 | --- | ---: | ---: | ---: |

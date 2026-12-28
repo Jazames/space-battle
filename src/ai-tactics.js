@@ -1,6 +1,6 @@
 import {penetratingSize} from './fleet.js';
 import {navigate} from './ai-navigation.js';
-import {RAILGUN_SPEED} from './ballistics.js';
+import {RAILGUN_SPEED,shotPattern,footprintDiameter} from './ballistics.js';
 import {add,sub,scale,dot,len} from './flight.js';
 import {difficultyFor,observeVolley,firingPlan,lowerLevelShot,missilePlan} from './ai-behavior.js';
 const reaction=.35;
@@ -49,19 +49,18 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  const precise=!missile&&target.firm&&uncertainty<=8&&Math.max(0,tick-(target.time??tick))<=.2&&flightTime>0&&flightTime<=5;
  if(state){const acceleration=target.acceleration||[0,0,0],changed=state.precisionAcceleration&&len(sub(acceleration,state.precisionAcceleration))>.2;if(!precise||changed)state.precisionSince=null;else state.precisionSince??=time;state.precisionAcceleration=[...acceleration];}
  const focused=finishing||(!lower&&precise&&state.precisionSince!=null&&time-state.precisionSince>=1);
- const delay=Math.max(0,Math.min(10,flightTime-(missile?.15:.4)));
- const spreadDistance=Math.max(1,RAILGUN_SPEED*Math.max(1/60,flightTime-delay));
  // Radius at the intercept, not an angle tied to the initial target range.
  // A bounded maneuver allowance represents unknown future input, not hidden AI knowledge.
  const spreadRadius=missile?Math.min(12,3+uncertainty):focused?Math.max(8,uncertainty+5):Math.min(150,75+uncertainty+.125*flightTime*flightTime);
- const dispersion=Math.min(.12,Math.atan(spreadRadius/spreadDistance));
- const actualRadius=Math.tan(dispersion)*spreadDistance;
+ const range=flightTime*RAILGUN_SPEED;
+ const shot={size,...shotPattern(range,2*spreadRadius)};
+ const actualRadius=footprintDiameter(range,shot)/2;
  // Keep barrel slew error inside the footprint instead of firing with a fixed
  // angular tolerance that can miss by hundreds of metres on distant shots.
  const alignment=Math.min(.002,Math.atan(Math.max(1,actualRadius*.35)/Math.max(100,intercept.distance||RAILGUN_SPEED*flightTime)));
  const launch=missilePlan(state,level,options.scenario,own,time,random)&&view.track.firm===true
   &&!view.track.destroyed&&!rest;
- return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot:{dispersion,delay,size},tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
+ return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot,tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
 }
 
 

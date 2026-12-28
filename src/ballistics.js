@@ -1,16 +1,23 @@
 export const RAILGUN_SPEED=8000;
 
-// The HUD reports diameter. Only the post-breakup flight spreads fragments.
-export function playerDispersion(requested,range,delay){
- const travel=Math.max(0,range-RAILGUN_SPEED*delay);
- return Math.min(.12,Math.max(requested,Math.atan2(50,travel)));
+// Dispersion is the diameter at the intercept. All patterns use the same
+// cone half-angle, so each extra metre of width requires an earlier breakup.
+export const FRAGMENT_ANGLE=.12;
+export const MIN_DISPERSION=100;
+export const DEFAULT_DISPERSION=300;
+const widthPerMetre=2*Math.tan(FRAGMENT_ANGLE);
+export function maximumDiameter(range){
+ return Math.max(0,range)*widthPerMetre;
+}
+export function shotPattern(range,diameter){
+ const travel=Math.max(0,diameter)/widthPerMetre;
+ return {dispersion:FRAGMENT_ANGLE,delay:Math.max(0,range-travel)/RAILGUN_SPEED};
+}
+export function playerShot(range,diameter,size){
+ return {size,...shotPattern(range,Math.max(MIN_DISPERSION,diameter))};
 }
 export function footprintDiameter(range,shot){
- return Math.round(2*Math.max(0,range-RAILGUN_SPEED*shot.delay)*Math.tan(shot.dispersion));
-}
-export function formatDispersion(angle){
- const mrad=angle*1000;
- return (mrad<1?Number(mrad.toPrecision(3)):mrad.toFixed(1))+' mrad';
+ return 2*Math.max(0,range-RAILGUN_SPEED*shot.delay)*Math.tan(shot.dispersion);
 }
 
 export const FRAGMENT_COUNTS=Object.freeze({fine:1536,medium:512,large:30});

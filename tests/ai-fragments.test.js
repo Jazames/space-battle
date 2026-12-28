@@ -21,7 +21,8 @@ for(const difficulty of ['novice','easy']){
   own.cooldown=0;
   const finish=decide(2,{blind:true});
   assert.ok(finish.fire);assert.equal(finish.shot.size,'large');
-  assert.ok(finish.shot.dispersion<first.shot.dispersion);
+  assert.equal(finish.shot.dispersion,first.shot.dispersion);
+  assert.ok(finish.shot.delay>first.shot.delay);
   own.shotsFired=2;own.activeGun=1;
   assert.equal(decide(2.02,{blind:true}).fire,false);
   assert.equal(decide(3,{firm:false}).fire,false);

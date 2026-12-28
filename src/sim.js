@@ -10,7 +10,7 @@ import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
 import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {SHOT_VERSION} from './shot-seed.js';
-import {RAILGUN_SPEED,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
+import {RAILGUN_SPEED,FRAGMENT_ANGLE,shotPattern,DEFAULT_DISPERSION,FRAGMENT_COUNTS,projectileLoad} from './ballistics.js';
 import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
 import {MISSILE_BURN_SECONDS,missileAcceleration,missileHitTime} from './missiles.js';
 import {initializeSensors} from './sensor-suite.js';
@@ -56,16 +56,20 @@ export function createGame(scenario='training',options={}){
  recordHistory(g);return g;
 }
 export function applyCommand(g,id,command){if(g.ships.some(s=>s.id===id))g.commands[id]=clone(command);}
-function fire(g,s,c){
+function fire(g,s,c,dt){
  s.shotsFired=(s.shotsFired||0)+1;
  s.railgunEmittingUntil=g.time+5;
  // Freeze the firing mount before advancing the round-robin cursor.
  const origin=muzzlePosition(s),mount=s.activeGun??0,shotId=g.nextId++;
  s.lastShot={mount,time:g.time,shotId};
- const lifetime=Math.max(35,(predictedIntercept(s,g.tracks[s.id]).time||0)*1.1+5);
+ const flightTime=c.aimRange>0?c.aimRange/RAILGUN_SPEED:predictedIntercept(s,g.tracks[s.id]).time||0;
+ const lifetime=Math.max(35,flightTime*1.1+5);
  g.weaponSignals??=[];g.weaponSignals.push({id:shotId,owner:s.id,time:g.time,mount,position:[...origin],lifetime});
- const settings=c.shot||{},size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
- g.projectiles.push({id:g.nextId++,kind:'round',lifetime,shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:Math.max(0,Math.min(.12,Number(settings.dispersion)||0)),delay:Math.max(0,Math.min(10,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0});cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
+ const settings=c.shot||shotPattern(flightTime*RAILGUN_SPEED||10000,DEFAULT_DISPERSION),size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
+ const round={id:g.nextId++,kind:'round',lifetime,shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time-dt,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:FRAGMENT_ANGLE,delay:Math.max(0,Math.min(lifetime,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0};
+ if(round.delay<=1e-9)g.projectiles.push(...splitRound(g,round,round.firedAt));
+ else g.projectiles.push(round);
+ cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
 }
 // Close-range game ability. Resolve at the first overlap in the current
 // frame, in the same event order as other interceptions.
@@ -106,7 +110,7 @@ function tick(g,dt,inputs){
     c=s.orders;
    }
   }
-  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5&&!c.evading&&c.throttle>0){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={dispersion:.012,delay:.3,size:'fine'};}g.aiDebug=explainAI(o,c);}
+  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5&&!c.evading&&c.throttle>0){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={size:'fine',...shotPattern(c.aimRange,Math.max(0,c.aimRange-.3*RAILGUN_SPEED)*.024)};}g.aiDebug=explainAI(o,c);}
   if(s.cameraBlackout>0)s.cameraBlackout=s.cameraBlackout>dt+1e-9?s.cameraBlackout-dt:0;
   for(const key of ['missileCooldown','cooldown','empCooldown','sensorBlackout'])s[key]=Math.max(0,s[key]-dt);
   if(s.sensorBlackout<1e-9){s.sensorBlackout=0;delete s.cameraBlackout;}
@@ -131,7 +135,7 @@ function tick(g,dt,inputs){
    // Test the actual mount after traversing to this frame's solution.
    const aligned=c.closePass&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
    if((c.fire||aligned)&&railgunStatus(s,{active,projectileCount:projectileLoad(g.projectiles)}).ready){
-    fire(g,s,c);
+    fire(g,s,c,dt);
     if(aligned)s.nextVolley=g.time+8;
    }
    // Training-only EMP diagnostic is kept as a command, never bound to E (roll).
@@ -145,6 +149,52 @@ function tick(g,dt,inputs){
   s.orbitMu=g.environment.mu;Object.assign(s,orbitalStep(s.position,s.velocity,dt,g.environment.mu,s.properAcceleration,gravityStart,0,gravityEnd));s.gravityContext=gravityContext?{...gravityContext,offset:gravityContext.offset+dt}:null;s.gravity=sub(s.acceleration,s.properAcceleration);
   if(len(s.position)<g.environment.radius&&s.hull>0)destroy(g,s,'surface');
  }
+ if(g.projectiles.length)advanceProjectiles(g,dt,old,gravityContext,gravityStart,gravityEnd);
+ g.weaponSignals=(g.weaponSignals||[]).filter(p=>g.time-p.time<180);
+ for(const effect of g.effects)if(effect.type==='impact'&&effect.localPosition){const ship=g.ships.find(s=>s.id===effect.target);if(ship){effect.position=toWorld(ship,effect.localPosition);effect.forward=[...ship.forward];effect.up=[...ship.up];}}else if(effect.velocity)effect.position=effect.emissionPosition?add(effect.emissionPosition,scale(effect.velocity,Math.max(0,g.time-effect.time))):add(effect.position,scale(effect.velocity,dt));
+ g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
+ const activeShots=new Set(g.projectiles.map(p=>p.shotId));for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
+ recordHistory(g);
+ if(!g.heist||g.time+1e-9>=(g.heist.sampleAt??0)){
+  updateSensors(g,g.heist?.sampleAt?g.time-g.heist.lastSample:dt);
+  for(const ship of g.ships)observeRailgunAlerts(g,ship);
+  if(g.heist){g.heist.lastSample=g.time;g.heist.sampleAt=g.time+.1;}
+ }
+ if(g.heist){
+  advanceHeist(g);
+  if(g.heist.phase==='defeat')g.heist.failedAt??=g.time;
+ }
+ g.events=g.events.slice(-30);
+}
+
+// A round travels 133 m per tick. Sweep to the fuse instant as a solid slug,
+// then sweep the shards for the remaining fraction of the same tick. Keep
+// ship controls, battery cycling and sensor updates on their normal cadence.
+function advanceProjectiles(g,dt,old,gravityContext,gravityStart,gravityEnd){
+ const breaks=[];
+ for(const p of g.projectiles){
+  if(p.kind!=='round')continue;
+  const at=p.delay-p.age;
+  if(at>1e-9&&at<dt-1e-9)breaks.push(at);
+ }
+ if(!breaks.length)return projectileStep(g,dt,old,gravityStart,gravityEnd);
+ const endTime=g.time,endPositions=g.ships.map(s=>s.position);
+ let from=old,elapsed=0;
+ for(const at of breaks.sort((a,b)=>a-b)){
+  if(at-elapsed<=1e-9)continue;
+  const to={},gravityAt=prepareGravity(gravityContext,at);
+  g.ships.forEach((s,i)=>{
+   s.position=to[s.id]=add(old[s.id],scale(sub(endPositions[i],old[s.id]),at/dt));
+  });
+  g.time=endTime-dt+at;
+  projectileStep(g,at-elapsed,from,gravityStart,gravityAt);
+  elapsed=at;from=to;gravityStart=gravityAt;
+ }
+ g.time=endTime;
+ g.ships.forEach((s,i)=>{s.position=endPositions[i];});
+ projectileStep(g,dt-elapsed,from,gravityStart,gravityEnd);
+}
+function projectileStep(g,dt,old,gravityStart,gravityEnd){
  const kept=[];const projectileStarts=new Map(g.projectiles.map(p=>[p.id,p.position]));
  const shared=new Set();
  if(g.optimizations!==false){g.cloudErrors??={};const beforeClouds=projectileClouds(g.projectiles,undefined,false),targets=[...g.ships.filter(s=>s.hull>0),...g.projectiles.filter(p=>p.kind==='missile')];for(const c of beforeClouds.groups.values())if(advanceCloud(c,dt,g.environment.mu,gravityStart,gravityEnd,targets,g.cloudErrors)){shared.add(c.id);g.sharedGravityFragments=(g.sharedGravityFragments||0)+c.shards.length;}}
@@ -194,28 +244,13 @@ function tick(g,dt,inputs){
   for(const target of g.ships){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0||cloudData?.byId.has(p.id)&&!cloudData.byId.get(p.id).ships.has(target.id))continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
   if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
   if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?MISSILE_BURN_SECONDS+60:(p.lifetime||35)))continue;
-  if(p.kind==='round'&&p.age>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
+  if(p.kind==='round'&&p.age+1e-9>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
  }
- g.weaponSignals=(g.weaponSignals||[]).filter(p=>g.time-p.time<180);
- for(const effect of g.effects)if(effect.type==='impact'&&effect.localPosition){const ship=g.ships.find(s=>s.id===effect.target);if(ship){effect.position=toWorld(ship,effect.localPosition);effect.forward=[...ship.forward];effect.up=[...ship.up];}}else if(effect.velocity)effect.position=effect.emissionPosition?add(effect.emissionPosition,scale(effect.velocity,Math.max(0,g.time-effect.time))):add(effect.position,scale(effect.velocity,dt));
  if(cloudData&&g.time>=(g.nextRetirementCheck||0)){
   g.nextRetirementCheck=g.time+.25;const targets=retirementTargets(g),bound=retirementGravityBound(g,gravityEnd,cloudData.groups);
   for(const c of cloudData.groups.values())if(canRetireCloud(c,targets,bound)){for(const p of c.shards)removed.add(p.id);g.retiredFragments=(g.retiredFragments||0)+c.shards.length;}
  }
  g.projectiles=kept.filter(p=>!removed.has(p.id));
- g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
- const activeShots=new Set(g.projectiles.map(p=>p.shotId));for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
- recordHistory(g);
- if(!g.heist||g.time+1e-9>=(g.heist.sampleAt??0)){
-  updateSensors(g,g.heist?.sampleAt?g.time-g.heist.lastSample:dt);
-  for(const ship of g.ships)observeRailgunAlerts(g,ship);
-  if(g.heist){g.heist.lastSample=g.time;g.heist.sampleAt=g.time+.1;}
- }
- if(g.heist){
-  advanceHeist(g);
-  if(g.heist.phase==='defeat')g.heist.failedAt??=g.time;
- }
- g.events=g.events.slice(-30);
 }
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
 export function snapshot(g,viewer='player'){

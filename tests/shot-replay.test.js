@@ -34,7 +34,7 @@ test('host removals end reconstructed shards and malformed versions fail closed'
 });
 
 test('delayed breakup changes one replayed round into fragments at the host time',()=>{
- const g=createGame(),e=new SnapshotEncoder(),d=new SnapshotDecoder();step(g,1/60,{player:{fire:true,shot:{size:'medium',delay:.3,dispersion:.02}},enemy:{}});
+ const g=createGame(),e=new SnapshotEncoder(),d=new SnapshotDecoder();step(g,1/60,{player:{fire:true,shot:{size:'medium',delay:.307,dispersion:.12}},enemy:{}});
  let out=send(e,d,snapshot(g));assert.equal(out.state.projectiles.length,1);assert.equal(out.state.projectiles[0].kind,'round');assert.equal(out.packet.state.projectiles.length,0);
  for(let i=0;i<30;i++){step(g,1/60,{enemy:{}});out=send(e,d,snapshot(g));assert.ok(out.state);const actual=snapshot(g).projectiles;assert.equal(out.state.projectiles.length,actual.length);for(const p of actual){const q=out.state.projectiles.find(q=>q.id===p.id);assert.ok(q);assert.ok(Math.hypot(...p.position.map((v,j)=>v-q.position[j]))<.02);}}
  assert.ok(out.state.projectiles.every(p=>p.kind==='fragment'));

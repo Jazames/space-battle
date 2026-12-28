@@ -1,7 +1,7 @@
 import {missileTracks} from './attack-alerts.js';
 import {diskPoint} from './shot-seed.js';
 import {drawFlightMarkers} from './flight-markers.js';
-import {RAILGUN_SPEED,formatDispersion} from './ballistics.js';
+import {footprintDiameter} from './ballistics.js';
 import {muzzlePosition} from './ship-geometry.js';
 import {predictedIntercept,add,sub,scale,len} from './flight.js';
 export function clusterRailgunFlashes(flashes,time,radius=72){
@@ -134,10 +134,10 @@ export function createGunneryHUD(canvas,renderer){
    ctx.fillStyle='#8bcaff';ctx.fillText(title,label.x+8,label.y+15);ctx.fillStyle='#d1e8ff';ctx.fillText(detail,label.x+8,label.y+31);ctx.restore();
   }
   const centerWorld=add(muzzlePosition(own),scale(own.gunDirection,solution.range)),center=renderer.project(centerWorld,own.position);
-  const footprint=Math.max(0,solution.range-RAILGUN_SPEED*shot.delay)*Math.tan(shot.dispersion);
+  const footprint=footprintDiameter(solution.range,shot)/2;
   const edge=renderer.project(add(centerWorld,scale(axes.right,footprint)),own.position);
   if(center.visible){const radius=Math.max(3,Math.min(1500,Math.hypot(edge.x-center.x,edge.y-center.y)));ctx.strokeStyle=own.cooldown>0?'#e6b87b':'#8ae3d4';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(center.x-6,center.y);ctx.lineTo(center.x+6,center.y);ctx.moveTo(center.x,center.y-6);ctx.lineTo(center.x,center.y+6);ctx.stroke();
-   const count=samples[shot.size];ctx.fillStyle='#b5f5e6';for(let i=0;i<count;i++){const [x,y]=diskPoint(count,i,42);ctx.globalAlpha=.2+.25*Math.sin(i+s.time)**2;ctx.beginPath();ctx.arc(center.x+x*radius,center.y+y*radius,shot.size==='large'?2:1,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=.85;ctx.fillText(`${(footprint*2).toFixed(0)} m dispersion · ${formatDispersion(shot.dispersion)}`,center.x+radius+10,center.y);ctx.globalAlpha=1;
+   const count=samples[shot.size];ctx.fillStyle='#b5f5e6';for(let i=0;i<count;i++){const [x,y]=diskPoint(count,i,42);ctx.globalAlpha=.2+.25*Math.sin(i+s.time)**2;ctx.beginPath();ctx.arc(center.x+x*radius,center.y+y*radius,shot.size==='large'?2:1,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=.85;ctx.fillText(`${(footprint*2).toFixed(0)} m dispersion`,center.x+radius+10,center.y);ctx.globalAlpha=1;
   }
   ctx.strokeStyle='#ecf7ff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(pointer.x,pointer.y,4,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#ffffff33';if(center.visible){ctx.beginPath();ctx.moveTo(pointer.x,pointer.y);ctx.lineTo(center.x,center.y);ctx.stroke();}
   drawFlightMarkers(ctx,s,renderer,box);

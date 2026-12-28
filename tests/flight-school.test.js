@@ -4,7 +4,7 @@ import {createGame,step,snapshot} from '../src/sim.js';
 import {predictedIntercept,sub,len,dot,unit} from '../src/flight.js';
 import {velocityGoal,angleToGoal} from '../src/tutorial.js';
 import {missileTracks} from '../src/attack-alerts.js';
-import {playerDispersion} from '../src/ballistics.js';
+import {playerShot} from '../src/ballistics.js';
 
 test('flight school approaches Saturn outside the rings with a reachable velocity goal',()=>{
  const g=createGame('flight-school',{body:'Earth'}),p=g.ships[0];
@@ -58,7 +58,7 @@ test('real railgun hits and missile interceptions count without damaging practic
    if(target&&!fired){
     const aim=predictedIntercept(s.own,target);
     c.aimDirection=aim.direction;c.aimRange=aim.distance;
-    c.shot={size:'fine',dispersion:playerDispersion(0,aim.distance,.2),delay:.2};
+    c.shot=playerShot(aim.distance,100,'fine');
     if(i>5&&s.own.gunError<.002){c.fire=true;fired=true;}
    }
    step(g,.05,{player:c});

@@ -1,3 +1,4 @@
+import {FRAGMENT_ANGLE,playerShot,MIN_DISPERSION} from './ballistics.js';
 // Remote pilots submit controls, never state changes or diagnostic commands.
 export function sanitizeCommand(input){
  if(!input||typeof input!=='object'||Array.isArray(input))return {};
@@ -8,6 +9,10 @@ export function sanitizeCommand(input){
  const choices={controlFrame:['ship','camera'],driveMode:['fusion','chemical'],missile:['conventional','nuclear','emp'],sensorPriority:['missiles','selected','ships','debris'],repairCompartment:['bridge','habitat','engineering'],isolateCompartment:['bridge','habitat','engineering']};
  for(const [key,values] of Object.entries(choices))if(values.includes(input[key]))out[key]=input[key];
  if(typeof input.isolationState==='boolean')out.isolationState=input.isolationState;
- if(input.shot&&typeof input.shot==='object'){out.shot={};if(['fine','medium','large'].includes(input.shot.size))out.shot.size=input.shot.size;for(const [key,max] of [['dispersion',.12],['delay',10]])if(Number.isFinite(input.shot[key]))out.shot[key]=Math.max(0,Math.min(max,input.shot[key]));}
+ if(input.shot&&typeof input.shot==='object'){
+  const maxDelay=playerShot(out.aimRange||0,MIN_DISPERSION).delay;
+  out.shot={dispersion:FRAGMENT_ANGLE,delay:Number.isFinite(input.shot.delay)?Math.max(0,Math.min(maxDelay,input.shot.delay)):0};
+  if(['fine','medium','large'].includes(input.shot.size))out.shot.size=input.shot.size;
+ }
  return out;
 }

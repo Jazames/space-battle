@@ -1,7 +1,7 @@
 import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futureRoots,predictedIntercept} from './flight.js';
 import {navigate,steer} from './ai-navigation.js';
 import {observeVolley} from './ai-behavior.js';
-import {RAILGUN_SPEED} from './ballistics.js';
+import {RAILGUN_SPEED,shotPattern} from './ballistics.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
 import {shipModel} from './fleet.js';
@@ -241,7 +241,7 @@ export function hunterCommand(g,s){
   const aim=predictedIntercept(s,tr);
   if(!aim.reachable)return orders;
   return {...orders,aimDirection:aim.direction,aimRange:aim.distance,
-   closePass:range<(state.engaged?returnRange:cleanShot),shot:{size:'fine',dispersion:.008,delay:aim.time*.4}};
+   closePass:range<(state.engaged?returnRange:cleanShot),shot:{size:'fine',...shotPattern(aim.distance,.0096*aim.distance)}};
  }
  const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
  c.launch=false;

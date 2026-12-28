@@ -1,4 +1,4 @@
-import {footprintDiameter,playerDispersion,formatDispersion} from './ballistics.js';
+import {footprintDiameter,maximumDiameter,playerShot,MIN_DISPERSION,DEFAULT_DISPERSION} from './ballistics.js';
 import {updateAttackAlerts} from './attack-alerts.js';
 import {createCockpit} from './cockpit.js';
 import {shipModel} from './fleet.js';
@@ -23,7 +23,7 @@ const $=id=>document.getElementById(id),renderer=createRenderer($('space'),setti
 const cockpit=createCockpit(renderer,hud,settings);
 let environmentOptions={date:'2100-03-14',body:'Europa',altitudeKm:500,phaseDeg:0,inclinationDeg:0};
 const audio=createGameAudio();audio.setVolume(settings.volume);let menuOpen=true,reminderOffered=false;
-let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),accumulator=0,networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,dispersion=.008,pendingDamage={},lastSnapshot=null;
+let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),accumulator=0,networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,dispersion=DEFAULT_DISPERSION,pendingDamage={},lastSnapshot=null;
 const encoder=new SnapshotEncoder(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
 let matchId=crypto.randomUUID(),receivedMatchId=null;
 const heistUI=createHeistUI({retry:()=>reset(),menu:()=>$('mainMenuButton').click(),cruise:()=>{throttle=5.5/12;}});
@@ -69,8 +69,7 @@ const simulation=new SimulationClient(result=>{if(role==='guest')return;if(lastS
  lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
 function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,{...environmentOptions,models:selectedModels()});game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
 function shot(range){
- const delay=Math.max(0,Math.min(10,Number($('delay').value)||0));
- return {size:$('size').value,dispersion:playerDispersion(dispersion,range,delay),delay};
+ return playerShot(range,dispersion,$('size').value);
 }
 function command(dt,s){
  if(s.heist&&['intro','outage','signal','defeat'].includes(s.heist.phase)){
@@ -99,7 +98,9 @@ function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial
  document.querySelector('.drive-status .eyebrow').textContent=o.damage.fusion.state==='ejecting'?'EMERGENCY EJECTION':o.driveMode==='chemical'?'CHEMICAL DRIVE':o.damage.fusion.state==='offline'?'FUSION OFFLINE':'FUSION DRIVE';
  $('throttleValue').textContent=(o.throttle*100).toFixed(0)+'%';$('throttleFill').style.width=(o.throttle*100)+'%';$('flightStats').textContent=(o.thrust/9.80665).toFixed(2)+' G · '+(Math.hypot(...o.velocity)/1000).toFixed(2)+' km/s';
  const aim=hud.aim(s),round=shot(aim.range);
- $('spreadValue').textContent=footprintDiameter(aim.range,round)+' m · '+formatDispersion(round.dispersion);$('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
+ $('spreadValue').textContent=Math.round(footprintDiameter(aim.range,round))+' m';
+ $('delay').textContent=round.delay.toFixed(3)+' s';
+ $('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
  $('weaponStatus').textContent=paused?'PAUSED':s.railgunStatus.label;$('fire').disabled=paused||!s.railgunStatus.ready;$('weaponStatus').dataset.heatState=o.railgunOverheated||o.railgunHeat>=80?'red':'normal';
  if(s.school&&!tutorial.firing)$('fire').disabled=true;
  $('launch').disabled=paused||(s.school&&(tutorial.exercise!=='launch'||!s.contacts.some(c=>c.id===hud.selected)))||s.status!=='active'||o.missileCooldown>0||o.weapons<=0||o.hull<=0||o.blackout>0||o.ammo[$('missile').value]<=0;$('ammoStatus').textContent=o.ammo[$('missile').value]+' remaining'+(o.missileCooldown>0?' · '+o.missileCooldown.toFixed(1)+'s':'');
@@ -136,7 +137,6 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
 }
 requestAnimationFrame(frame);
 for(const id of ['size','missile'])$(id).addEventListener('change',e=>e.target.blur());
-$('delay').addEventListener('keydown',e=>{if(['Enter','Escape'].includes(e.key)){e.stopPropagation();e.target.blur();}});
 document.addEventListener('focusin',e=>{if(e.target.closest('dialog,input,select,textarea'))clearActions();});
 const typing=e=>['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||!!document.querySelector('dialog[open]');
 document.addEventListener('keydown',e=>{
@@ -181,11 +181,11 @@ $('size').addEventListener('change',()=>tutorial.notify('KeyV'));
 function changeDispersion(delta){
  const s=role==='guest'?guestSnapshot:lastSnapshot;
  if(!s)return;
- const range=hud.aim(s).range,current=shot(range);
- const next=current.dispersion*Math.exp(delta*.0015);
- // Zero keeps the minimum selected as the target range changes.
-  dispersion=next<=playerDispersion(0,range,current.delay)?0:Math.min(.12,next);
- if(shot(range).dispersion!==current.dispersion)tutorial.notify('spread');
+ const limit=maximumDiameter(hud.aim(s).range);
+ if(limit<=MIN_DISPERSION)return;
+ const current=Math.min(limit,dispersion);
+ dispersion=Math.max(MIN_DISPERSION,Math.min(limit,current*Math.exp(delta*.0015)));
+ if(dispersion!==current)tutorial.notify('spread');
 }
 $('fire').onclick=()=>{if(!isPaused())pendingFire=true;};
 $('launch').onclick=()=>{if(!isPaused())pendingLaunch=true;};
@@ -225,23 +225,23 @@ const tutorial=createTutorial({
  pausePrompt(){tutorialWasPaused=paused;paused=true;keys={};pendingFire=pendingLaunch=false;$('pause').textContent='Resume';},
  resumePrompt(){paused=tutorialWasPaused;$('pause').textContent=paused?'Resume':'Pause';},
  onExit(){
-  if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;$('delay').value=tutorialLoadout.delay;$('missile').value=tutorialLoadout.payload;tutorialLoadout=null;}
+  if(tutorialLoadout){dispersion=tutorialLoadout.dispersion;$('size').value=tutorialLoadout.size;$('missile').value=tutorialLoadout.payload;tutorialLoadout=null;}
   if(returnToMenu)$('mainMenuButton').click();else reset();},
  beginFlight(first){
   if(first){
    returnToMenu=menuOpen;
-   tutorialLoadout={dispersion,size:$('size').value,delay:$('delay').value,payload:$('missile').value};
+   tutorialLoadout={dispersion,size:$('size').value,payload:$('missile').value};
   }
   if($('bridge').dataset.full)cockpit.toggle($('bridge').dataset.full);
   menu.hide();menuOpen=false;audio.unlock();
-  dispersion=.008;$('size').value='medium';$('delay').value=.2;$('missile').value='conventional';
+  dispersion=DEFAULT_DISPERSION;$('size').value='medium';$('missile').value='conventional';
   reset('flight-school');
  },
  onLesson(kind){
   clearActions();
   if(kind==='intercept'){
    // Give the practice missile a predictable approach and a useful starting loadout.
-   throttle=0;dispersion=0;$('size').value='fine';$('delay').value=.2;
+   throttle=0;dispersion=MIN_DISPERSION;$('size').value='fine';
   }
  }
 });
