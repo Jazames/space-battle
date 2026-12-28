@@ -9,6 +9,39 @@ export function mapProjection({alpha,beta}){
  return p=>[dot(p,right),-dot(p,up)];
 }
 
+// A fixed-size 3D cone projected by the same camera as the orbital paths.
+// The base faces the viewer when the ship points into the screen.
+export function headingCone(forward,project){
+ const f=unit(forward),right=unit(cross(f,Math.abs(f[1])<.9?[0,1,0]:[1,0,0])),up=cross(f,right);
+ const tip=project(scale(f,33)),base=scale(f,9),ring=[],faces=[];
+ for(let i=0;i<24;i++){
+  const a=tau*i/24;
+  ring.push(project(add(base,add(scale(right,7*Math.cos(a)),scale(up,7*Math.sin(a))))));
+ }
+ const winding=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ for(const [i,a] of ring.entries()){
+  const b=ring[(i+1)%ring.length];
+  if(winding(a,b,tip)>=0)continue;
+  const dx=b[0]-a[0],dy=b[1]-a[1];
+  const light=58+32*(dx*.96-dy*.28)/Math.hypot(dx,dy);
+  faces.push({points:[a,b,tip],color:'hsl(193 88% '+light+'%)'});
+ }
+ return {tip,faces,base:winding(...ring.slice(0,3))>0?ring:null};
+}
+function drawHeading(g,forward,project,x,y){
+ const {faces,base}=headingCone(forward,project);
+ g.save();g.translate(x,y);g.lineJoin='round';
+ function polygon(points,fill,stroke,width){
+  g.beginPath();g.moveTo(...points[0]);for(const p of points.slice(1))g.lineTo(...p);
+  g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle=stroke;g.lineWidth=width;g.stroke();
+ }
+ // Give the silhouette a dark edge over dense red contact tracks.
+ for(const face of faces)polygon(face.points,'#051420','#051420',3);
+ for(const face of faces)polygon(face.points,face.color,face.color,.8);
+ if(base)polygon(base,'#124359','#a0efff',1);
+ g.restore();
+}
+
 // Osculating two-body conic in the local primary's reference frame.
 // Sample in true anomaly to close bound orbits exactly, even at atlas scales.
 export function orbitPath({position:r,velocity:v},mu,reach){
@@ -146,10 +179,8 @@ export function createMap(canvas,hud,focus,settings){
    g.fillText((c.firm?'':'~ ')+km(len(delta)),x+12,y-6);
    hits.push({x,y,id:c.id});
   }
+  drawHeading(g,own.forward,project,cx,cy);
   g.fillStyle='white';circle(cx,cy,4);g.fill();
-  const [dx,dy]=project(own.forward);
-  g.save();g.translate(cx,cy);g.rotate(Math.atan2(dy,dx));g.strokeStyle='white';
-  g.beginPath();g.moveTo(8,-4);g.lineTo(13,0);g.lineTo(8,4);g.stroke();g.restore();
   g.fillStyle='#85b3ca';g.fillText('↔ '+km(radius/4)+' / ring',12,h-12);
  }};
 }

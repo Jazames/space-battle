@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {flashWave,orbitPath,mapProjection} from '../src/orbit-map.js';
+import {flashWave,orbitPath,mapProjection,headingCone} from '../src/orbit-map.js';
 import {createGame,step} from '../src/sim.js';
 import {blast} from '../src/combat.js';
-import {pilotQuality} from '../src/cockpit.js';
+import {pilotQuality,pilotRange} from '../src/cockpit.js';
 import {initializeSensors} from '../src/sensor-suite.js';
 
 test('coasting paths follow the velocity and close after one revolution',()=>{
@@ -60,4 +60,23 @@ test('map flash expands, follows launch velocity and fades after two seconds',()
  const mid=flashWave(alert,s,.005);
  assert.deepEqual(mid.position,[11,0,0]);assert.ok(mid.alpha<start.alpha&&mid.radius>start.radius);
  s.time=3;assert.equal(flashWave(alert,s,.005),null);
+});
+
+test('pilot ranges use ship centres, metric distances and estimated markers',()=>{
+ const own={position:[1000,0,0]},target={firm:true,position:[1400,300,0]};
+ assert.equal(pilotRange(target,own),'500 m');
+ target.position=[12000,0,0];assert.equal(pilotRange(target,own),'11.0 km');
+ target.rangeKnown=false;assert.equal(pilotRange(target,own),'~11.0 km');
+ target.firm=false;target.position=[601000,0,0];assert.equal(pilotRange(target,own),'~600 km');
+});
+
+test('map cone foreshortens, flips the visible base and follows camera rotation',()=>{
+ const project=mapProjection({alpha:-Math.PI/2,beta:Math.PI/2});
+ const side=headingCone([1,0,0],project),away=headingCone([0,0,1],project),toward=headingCone([0,0,-1],project);
+ assert.equal(Math.hypot(...side.tip),33);
+ assert.ok(Math.hypot(...away.tip)<1e-6);
+ assert.equal(away.base.length,24);assert.equal(away.faces.length,0);
+ assert.equal(toward.base,null);assert.equal(toward.faces.length,24);
+ const turn=headingCone([1,0,0],mapProjection({alpha:0,beta:Math.PI/2}));
+ assert.ok(Math.hypot(...turn.tip)<1e-6);
 });

@@ -10,6 +10,11 @@ export function pilotQuality(ship){
  const blackout=ship.cameraBlackout??ship.sensorBlackout;
  return lens?sensorOperatingQuality(ship,lens,blackout):blackout>0?0:1;
 }
+export function pilotRange(contact,own){
+ const metres=len(sub(contact.position,own.position));
+ const approximate=!contact.firm||contact.rangeKnown===false;
+ return (approximate?'~':'')+(metres<1000?Math.round(metres)+' m':(metres/1000).toFixed(metres<100000?1:0)+' km');
+}
 function instruments({ctx:g,w,h},s,zoom,selected,quality){
  const own=s.own,x=w/2,y=h/2,f=own.forward,u=own.up,r=unit(cross(f,u));
  const cyan='#68dbff',white='#e6f7ff';
@@ -35,7 +40,8 @@ function instruments({ctx:g,w,h},s,zoom,selected,quality){
  for(const direction of [-1,1]){
   g.fillRect(x+4*direction,y,11*direction,1);g.fillRect(x,y+4*direction,1,11*direction);
  }
- function mark(vector,color,label,velocity=false){
+ const labels=[];
+ function mark(vector,color,label,velocity=false,contact=false){
   const d=unit(vector),depth=dot(d,f),z=Math.max(.0001,depth);
   let a=dot(d,r)*x*zoom/z,b=-dot(d,u)*y*zoom/z;
   if(depth<=0&&Math.hypot(a,b)<1)b=h;
@@ -46,15 +52,32 @@ function instruments({ctx:g,w,h},s,zoom,selected,quality){
    g.save();g.translate(px,py);g.rotate(Math.atan2(b,a));g.moveTo(-6,-5);g.lineTo(3,0);g.lineTo(-6,5);g.restore();
   }else if(velocity)g.arc(px,py,7,0,Math.PI*2);
   else g.rect(px-10,py-10,20,20);
-  g.stroke();g.fillText(label+(depth<0?' · AFT':''),clamp(px,56,w-56),py+(velocity?20:-16));
+  g.stroke();
+  const text=label+(depth<0?' · AFT':''),half=g.measureText(text).width/2+4;
+  const tx=clamp(px,half,w-half);
+  let ty=py+(velocity?20:-16);
+  if(contact){
+   const offset=[-16,24,-30,38,-44,52].find(n=>py+n>58&&py+n<h-36&&
+    labels.every(l=>Math.abs(l.y-py-n)>12||Math.abs(l.x-tx)>half+l.half));
+   if(offset===undefined)return;
+   ty=py+offset;
+   if(Math.abs(offset)>24){
+    g.save();g.globalAlpha=.5;g.beginPath();g.moveTo(px,py+Math.sign(offset)*11);
+    g.lineTo(tx,ty+(offset<0?3:-10));g.stroke();g.restore();
+   }
+  }
+  labels.push({x:tx,y:ty,half});g.fillText(text,tx,ty);
  }
  if(s.school?.goal)mark(s.school.goal,'#65ff80','TARGET');
  if(len(own.velocity)>1)mark(own.velocity,cyan,'VEL',true);
  const origin=own.position.map((v,i)=>v+80*f[i]);
- for(const c of s.contacts||[s.contact]){
+ const contacts=s.contacts||[s.contact];
+ // Give the locked target first choice of label placement in dense groups.
+ const lock=contacts.find(c=>c.id===selected);
+ for(const c of lock?[lock,...contacts.filter(c=>c!==lock)]:contacts){
   if(c.destroyed||own.sensorBlackout>0)continue;
   const v=sub(c.position,origin),locked=selected===c.id;
-  if(locked||dot(unit(v),f)>.5)mark(v,locked?'#9fffe8':'#ff986f',locked?'SELECTED':c.firm?'TRACK':'ESTIMATE');
+  if(locked||dot(unit(v),f)>.5)mark(v,locked?'#9fffe8':'#ff986f',(locked?'SELECTED · ':'')+pilotRange(c,own),false,true);
  }
  for(const b of s.environment.celestialBodies){
   const offset=sub(b.position,origin),depth=dot(offset,f);
