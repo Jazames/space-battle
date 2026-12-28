@@ -3,8 +3,35 @@ import {createGame,step} from '../src/sim.js';import {createMissile,missileAccel
 function fixture(payload='conventional'){const g=createGame(),s=g.ships[0],p=createMissile(g,s,payload,[0,0,1]);return {g,s,p};}
 test('accelerating intercept leads a moving target',()=>{const m={position:[0,0,0],velocity:[0,0,0],burnRemaining:45},t={position:[10000,0,0],velocity:[0,100,0],acceleration:[0,0,0]},solution=interceptSolution(m,t);assert.ok(solution.time>0);assert.ok(solution.direction[1]>0);const hit=scale(solution.direction,.5*MISSILE_ACCELERATION*solution.time**2),target=add(t.position,scale(t.velocity,solution.time));assert.ok(len(sub(hit,target))<.001);});
 test('missile burn is exactly 300 powered seconds at 7 g then coasts',()=>{const {g,p}=fixture();g.history=[];let impulse=0;for(let i=0;i<3000;i++){const a=missileAcceleration(g,p,.1,[0,0,0]);assert.ok(Math.abs(len(a)-MISSILE_ACCELERATION)<1e-6);impulse+=len(a)*.1;}assert.ok(Math.abs(impulse-300*MISSILE_ACCELERATION)<1e-6);assert.ok(p.burnRemaining<1e-9);assert.ok(len(missileAcceleration(g,p,.1,[0,0,0]))<1e-6);assert.equal(p.burning,false);});
-test('target firing causes normal thrust for2–5seconds after light arrival',()=>{const {g,p}=fixture();g.history=[];g.time=1;p.launchedAt=0;g.weaponSignals=[{id:99,owner:p.targetId,time:0,position:[...p.position]}];const previous= sub(p.velocity,p.referenceVelocity),a=missileAcceleration(g,p,.01,[0,0,0]);assert.ok(Math.abs(dot(a,previous))<1e-6);assert.ok(p.evadeDuration>=2&&p.evadeDuration<=5);assert.equal(p.guidance,'evading');for(let i=0;i<501;i++)missileAcceleration(g,p,.01,[0,0,0]);assert.equal(p.guidance,'intercept');});
-test('future fire pulses and other ships do not trigger evasions',()=>{const {g,p}=fixture();g.history=[];g.weaponSignals=[{id:1,owner:p.targetId,time:g.time,position:add(p.position,[299792458,0,0])},{id:2,owner:p.owner,time:0,position:p.position}];missileAcceleration(g,p,.1,[0,0,0]);assert.equal(p.evadeRemaining,0);});
+test('all seekers dodge any shot from their target by 1 km relative to normal powered guidance',()=>{
+ const {g,s,p}=fixture();
+ g.history=[];g.time=1;
+ const second=createMissile(g,s,'emp',[0,0,1]);
+ second.position[0]+=300;
+ const signal={id:99,owner:p.targetId,time:1,position:[...p.position],targetId:'unrelated',targeted:false};
+ g.time=1.1;
+ const dt=1/60,gravity=[0,0,0];
+ function advance(m,signals){
+  g.weaponSignals=signals;
+  const a=missileAcceleration(g,m,dt,gravity);
+  m.position=add(m.position,add(scale(m.velocity,dt),scale(a,.5*dt*dt)));
+  m.velocity=add(m.velocity,scale(a,dt));
+ }
+ for(const m of [p,second]){
+  const normal=structuredClone(m);
+  for(let i=0;i<480;i++){
+   advance(m,[signal]);advance(normal,[]);
+   assert.equal(m.guidance,'evading');
+   if(!m.evasion)break;
+  }
+  const gap=len(sub(m.position,normal.position));
+  assert.ok(gap>=1000&&gap<1010,'separation '+gap);
+  assert.equal(m.burnRemaining,normal.burnRemaining);
+  advance(m,[signal]);assert.equal(m.guidance,'intercept');
+  assert.deepEqual(m.seenFire,[99]);
+ }
+});
+test('future fire pulses and other ships do not trigger evasions',()=>{const {g,p}=fixture();g.history=[];g.weaponSignals=[{id:1,owner:p.targetId,time:g.time,position:add(p.position,[299792458,0,0])},{id:2,owner:p.owner,time:0,position:p.position}];missileAcceleration(g,p,.1,[0,0,0]);assert.equal(p.evasion,undefined);});
 test('fine projectile nicks detonate conventional missiles but disarm nuclear and EMP',()=>{for(const payload of ['conventional','nuclear','emp']){const {g,s,p}=fixture(payload);p.position=add(s.position,[0,1000,1000]);p.velocity=[0,0,0];p.burnRemaining=0;g.projectiles=[p,{id:777,owner:s.id,kind:'fragment',size:'fine',damage:3,age:0,position:add(p.position,[-20,0,0]),velocity:[4000,0,0],radius:0}];step(g,.01);assert.ok(g.events.some(e=>e.type==='missile-intercepted'));if(payload==='conventional'){assert.ok(!g.projectiles.some(q=>q.id===p.id));assert.ok(g.effects.some(e=>e.type==='conventional'));}else{assert.equal(p.kind,'missile-debris');assert.equal(p.burning,false);assert.equal(g.effects.length,0);assert.equal(s.sensorBlackout,0);}}});
 test('relative swept collision catches fast crossing and rejects near miss',()=>{assert.notEqual(missileHitTime([-10,0,0],[10,0,0],[0,0,0],[0,0,0],.8),null);assert.equal(missileHitTime([-10,1,0],[10,1,0],[0,0,0],[0,0,0],.8),null);});
 test('demo AI fires railguns but never launches missiles',()=>{const g=createGame('duel');let shots=false;for(let i=0;i<1200;i++){step(g,1/60);shots ||= g.projectiles.some(p=>p.owner==='enemy'&&p.kind==='round');assert.ok(!g.projectiles.some(p=>p.owner==='enemy'&&p.kind==='missile'));}assert.ok(shots);assert.deepEqual(g.ships[1].ammo,{conventional:12,nuclear:4,emp:8});});
