@@ -2,7 +2,7 @@ import {createMissile} from '../src/missiles.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
-import {advanceHeist,canIntercept,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
+import {advanceHeist,canIntercept,crossingCourse,aboveHorizon,aftEscape,hunterCommand,heistInput} from '../src/heist.js';
 import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit,rotate} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
@@ -305,6 +305,43 @@ test('a pursuer leads an accelerating crossing target before getting in firing r
  assert.equal(pass.shot.size,'fine');
  tr.firm=false;
  assert.ok(!hunterCommand(g,s).closePass);
+});
+
+test('pursuit solves the earliest reachable crossing even for a very short opening',()=>{
+ // A faster accelerating target is reachable for only 40 ms at ~180 s.
+ const thrust=4*G,extra=1.5*G,mid=180,half=.02;
+ const r=[.5*extra*(mid**2-half**2),0,0],v=[-mid*extra,0,0],a=[thrust+extra,0,0];
+ const course=crossingCourse(r,v,a,thrust);
+ assert.ok(Math.abs(Math.sqrt(2*len(course)/thrust)-(mid-half))<1e-5);
+ const long=crossingCourse([0,0,.5*thrust*800**2],[0,0,0],[0,0,0],thrust);
+ assert.ok(Math.abs(Math.sqrt(2*len(long)/thrust)-800)<1e-6);
+});
+
+test('a hunter leads a sustained lateral burn even while evading fire',()=>{
+ const g=setup(),s=g.ships[5],tr=g.tracks[s.id];
+ g.heist.phase='chase';
+ s.forward=[1,0,0];s.up=[0,1,0];s.gravity=[0,0,0];
+ Object.assign(tr,{position:add(s.position,[1e6,0,0]),velocity:s.velocity,acceleration:[0,15,0]});
+ const chase=hunterCommand(g,s);
+ assert.ok(Math.abs(chase.pitch-2*15/(4*G))<1e-6);
+ s.pursuit.dodge={direction:[0,0,1],distance:5000,until:100,turnAt:50};
+ const dodge=hunterCommand(g,s);
+ assert.ok(dodge.evading&&dodge.pitch>.7&&Math.abs(dodge.yaw)>.01);
+ assert.ok(dodge.throttle<=4/12);
+ tr.acceleration=[0,-15,0];
+ assert.ok(hunterCommand(g,s).pitch<-.7);
+});
+
+test('chase uses the track at the current tick without changing the stored observation',()=>{
+ const g=setup(),s=g.ships[5],tr=g.tracks[s.id];
+ g.heist.phase='chase';g.heist.lastSample=5;g.time=5.08;
+ const position=add(s.position,[12500,0,0]);
+ Object.assign(tr,{position,velocity:[-10000,0,0],acceleration:[50,0,0],time:4.99});
+ s.velocity=[0,0,0];
+ assert.equal(hunterCommand(g,s,5).closePass,false);
+ assert.equal(hunterCommand(g,s).closePass,true);
+ assert.deepEqual(tr.position,position);
+ assert.equal(tr.velocity[0],-10000);
 });
 
 test('Act 1 hunters respond to player fire across the fleet, including untargeted ships',()=>{

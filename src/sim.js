@@ -106,7 +106,7 @@ function tick(g,dt,inputs){
    else{
     const salvoDue=s.id===g.heist.launcher&&g.heist.nextSalvo!=null&&g.time+1e-8>=g.heist.nextSalvo&&s.missileCooldown<=0;
     if(!s.orders||g.time>=s.decideAt||salvoDue){
-     s.orders=hunterCommand(g,s);
+     s.orders=hunterCommand(g,s,g.time-dt);
      s.decideAt=g.time+(s.orders.closePass?0:.15);
     }
     c=s.orders;

@@ -36,7 +36,7 @@ export function steer(own,acceleration,safe,evading){
   throttle:Math.min(safe,len(acceleration)/maxG)*Math.max(0,facing)};
 }
 
-export function navigate(own,target,state,level,time,event,threat,safe,random,scenario){
+export function navigate(own,target,state,level,time,event,threat,safe,random,scenario,chaseCourse){
  if(fliesOutbound(own.model))return {yaw:0,pitch:0,roll:0,throttle:Math.min(.22,safe),evading:false};
  const delta=sub(target.position,own.position),range=len(delta),axis=unit(delta);
  const relative=sub(target.velocity,own.velocity),closing=-dot(relative,axis);
@@ -64,6 +64,12 @@ export function navigate(own,target,state,level,time,event,threat,safe,random,sc
    if(time>=dodge.turnAt){
     dodge.direction=sideVector(axis,own.up,random()*2*Math.PI);
     dodge.turnAt=time+2+random()*4;
+   }
+   // Sedna pursuers sidestep the volley while continuing to lead
+   // White Cat. The ordinary hard AI tries to settle at 50 km.
+   if(chaseCourse){
+    const side=Math.min(capacity,2*dodge.distance/Math.max(1,dodge.until-time)**2);
+    return steer(own,add(scale(unit(chaseCourse),capacity),scale(dodge.direction,side)),safe,true);
    }
    demand=add(scale(demand,.65),scale(dodge.direction,capacity*dodge.distance/7000));
   }

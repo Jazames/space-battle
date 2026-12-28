@@ -190,20 +190,36 @@ export function aftEscape(track,random=Math.random){
  const angle=(random()-.5)*.9-.25*Math.cos(az);
  return unit(sub(rotate(scale(right,-1),track.forward,angle),scale(track.forward,1.35)));
 }
-// At 4 g a stern chase is futile. Look for the first crossing a sustained
-// burn can reach, or the closest pass if the observed course is too fast.
-// Use the measured track so a late turn can spoil the intercept.
-function crossingCourse(r,v,a){
- let best=r,miss=Infinity;
- const thrust=pursuitLimit*G;
+// Solve |r + vt + at²/2| = reach + thrust*t²/2. Pursuit aims at the
+// crossing itself. The escape forecast also includes the firing envelope.
+function crossingEquation(r,v,a,thrust,reach){
+ return [dot(r,r)-reach**2,2*dot(r,v),dot(v,v)+dot(r,a)-reach*thrust,
+  dot(v,a),(dot(a,a)-thrust*thrust)/4];
+}
+function availableThrust(s){
+ return Math.min(pursuitLimit,12*s.engines/100*s.damage.thrustLimit)*G;
+}
+export function crossingCourse(r,v,a,thrust){
+ const at=t=>add(add(r,scale(v,t)),scale(a,.5*t*t));
+ const [first]=futureRoots(crossingEquation(r,v,a,thrust,0));
+ if(first!==undefined)return at(first);
+ // When no crossing is possible, steer for the smallest remaining gap.
+ let best=0,miss=len(r);
  for(let t=.25;t<=600;t*=1.09){
   const half=.5*t*t;
   const x=r[0]+v[0]*t+a[0]*half,y=r[1]+v[1]*t+a[1]*half,z=r[2]+v[2]*t+a[2]*half;
-  const gap=Math.sqrt(x*x+y*y+z*z)-thrust*half;
-  if(gap<miss){best=[x,y,z];miss=gap;}
-  if(gap<=0)break;
+  const gap=Math.hypot(x,y,z)-thrust*half;
+  if(gap<miss){best=t;miss=gap;}
  }
- return best;
+ return at(best);
+}
+// Extrapolate the last sensor sample to the start of the physics tick.
+// Sensor tracks are already corrected for light travel time.
+function chaseTrack(g,tr,now){
+ const dt=now-Math.max(g.heist.lastSample??now,tr.time??0);
+ if(dt<=0)return tr;
+ return {...tr,position:add(add(tr.position,scale(tr.velocity,dt)),scale(tr.acceleration,.5*dt*dt)),
+  velocity:add(tr.velocity,scale(tr.acceleration,dt))};
 }
 // Only an emitted weapon can call in help. Select the group at launch so
 // moving the cursor or switching locks cannot redirect an earlier attack.
@@ -253,17 +269,18 @@ function chaseOrders(g,s,tr,state,course){
   if(event.newVolley)event.arrival=flash.firedAt+eta;
  }
  if(!event.newVolley&&!state.dodge)return pursuit();
- const dodge=navigate(s,tr,state,'hard',g.time,event,null,pursuitLimit/12,Math.random,'sedna-heist');
+ const dodge=navigate(s,tr,state,'hard',g.time,event,null,pursuitLimit/12,Math.random,'sedna-heist',course);
  return dodge.evading?dodge:pursuit();
 }
-export function hunterCommand(g,s){
+export function hunterCommand(g,s,now=g.time){
  if(s.behindSedna)return {throttle:0};
- const h=g.heist,tr=g.tracks[s.id],state=s.pursuit??={},fight=h.phase==='fight';
+ const h=g.heist,state=s.pursuit??={},fight=h.phase==='fight',chase=h.phase==='chase';
+ const tr=chase?chaseTrack(g,g.tracks[s.id],now):g.tracks[s.id];
  const ambush=h.phase==='ambush',special=ambush&&s.id===h.sweaty;
  if(ambush)state.nextReaction=g.time;
  const r=sub(tr.position,s.position),range=len(r),v=sub(tr.velocity,s.velocity);
- const chase=h.phase==='chase';
- const course=chase&&tr.firm?crossingCourse(r,v,tr.acceleration):add(r,scale(v,Math.min(65,range/1600)));
+ const course=chase?crossingCourse(r,v,sub(tr.acceleration,s.gravity),availableThrust(s)):
+  add(r,scale(v,Math.min(65,range/1600)));
  // Start traversing before the brief firing window on a high-speed pass.
  if(chase){
   const orders=chaseOrders(g,s,tr,state,course);
@@ -364,14 +381,7 @@ export function canIntercept(player,hunter){
  const r=sub(player.position,hunter.position),v=sub(player.velocity,hunter.velocity);
  if(len(r)<=cleanShot)return true;
  const a=scale(player.forward,Math.min(pilotLimit*G,player.engineThrust??0));
- const b=Math.min(pursuitLimit,12*hunter.engines/100*hunter.damage.thrustLimit)*G;
- const coefficients=[
-  dot(r,r)-cleanShot**2,
-  2*dot(r,v),
-  dot(v,v)+dot(r,a)-cleanShot*b,
-  dot(v,a),
-  (dot(a,a)-b*b)/4
- ];
+ const coefficients=crossingEquation(r,v,a,availableThrust(hunter),cleanShot);
  if(coefficients.at(-1)<0)return true;
  return futureRoots(coefficients).length>0;
 }
