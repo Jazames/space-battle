@@ -5,6 +5,9 @@ export function playerDispersion(requested,range,delay){
  const travel=Math.max(0,range-RAILGUN_SPEED*delay);
  return Math.min(.12,Math.max(requested,Math.atan2(50,travel)));
 }
+export function footprintDiameter(range,shot){
+ return Math.round(2*Math.max(0,range-RAILGUN_SPEED*shot.delay)*Math.tan(shot.dispersion));
+}
 export function formatDispersion(angle){
  const mrad=angle*1000;
  return (mrad<1?Number(mrad.toPrecision(3)):mrad.toFixed(1))+' mrad';

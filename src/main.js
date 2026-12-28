@@ -1,11 +1,11 @@
-import {playerDispersion,formatDispersion} from './ballistics.js';
+import {footprintDiameter,playerDispersion,formatDispersion} from './ballistics.js';
 import {updateAttackAlerts} from './attack-alerts.js';
 import {createCockpit} from './cockpit.js';
 import {shipModel} from './fleet.js';
 import {SimulationClient} from './simulation-client.js';
 import {createHeistUI} from './heist-ui.js';
 import {createMainMenu} from './menu.js';
-import {loadSettings,createOptions,canonicalKey,keyLabel,formatControls} from './settings.js';
+import {adjustThrottle,loadSettings,createOptions,canonicalKey,keyLabel,formatControls} from './settings.js';
 import {createGameAudio} from './audio.js';
 import {createTutorial} from './tutorial.js';
 import {createContactCards} from './contact-cards.js';
@@ -78,7 +78,7 @@ function command(dt,s){
   return {...heistUI.command(),throttle};
  }
  if(s.own.blackout>0)throttle=0;
- if(!paused&&s.own.blackout<=0){throttle=Math.max(0,Math.min(1,throttle+((keys.ShiftLeft?1:0)-(keys.KeyZ?1:0))*dt*.3));}if(keys.KeyX)throttle=0;
+ if(!paused&&s.own.blackout<=0){throttle=adjustThrottle(throttle,(keys.ShiftLeft?1:0)-(keys.KeyZ?1:0),dt);}if(keys.KeyX)throttle=0;
  const aim=hud.aim(s);
  pendingDamage={...pendingDamage,...damageCommand()};
  return {...pendingDamage,...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot(aim.range)};
@@ -98,7 +98,8 @@ function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial
  $('contactStats').innerHTML=stats([['Range',(c.rangeKnown===false?'~ ':'')+(s.range/1000).toFixed(2)+' km'],['Relative speed',s.relativeSpeed.toFixed(0)+' m/s'],['Uncertainty','±'+c.uncertainty.toFixed(0)+' m']]);$('sensorNote').textContent=c.destroyed?'Destruction confirmed · last observed position':o.sensorBlackout>0?'SENSORS REBOOTING '+o.sensorBlackout.toFixed(1)+' s':'Observation '+Math.max(0,s.time-c.observationTime).toFixed(2)+' s old';
  document.querySelector('.drive-status .eyebrow').textContent=o.damage.fusion.state==='ejecting'?'EMERGENCY EJECTION':o.driveMode==='chemical'?'CHEMICAL DRIVE':o.damage.fusion.state==='offline'?'FUSION OFFLINE':'FUSION DRIVE';
  $('throttleValue').textContent=(o.throttle*100).toFixed(0)+'%';$('throttleFill').style.width=(o.throttle*100)+'%';$('flightStats').textContent=(o.thrust/9.80665).toFixed(2)+' G · '+(Math.hypot(...o.velocity)/1000).toFixed(2)+' km/s';
- $('spreadValue').textContent=formatDispersion(shot(hud.aim(s).range).dispersion);$('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
+ const aim=hud.aim(s),round=shot(aim.range);
+ $('spreadValue').textContent=footprintDiameter(aim.range,round)+' m · '+formatDispersion(round.dispersion);$('traverseStatus').textContent=o.gunError>.01?'TRAVERSING '+(o.gunError*180/Math.PI).toFixed(1)+'°':hud.aim(s).locked?'INTERCEPT LOCK':'ON CURSOR';
  $('weaponStatus').textContent=paused?'PAUSED':s.railgunStatus.label;$('fire').disabled=paused||!s.railgunStatus.ready;$('weaponStatus').dataset.heatState=o.railgunOverheated||o.railgunHeat>=80?'red':'normal';
  $('launch').disabled=paused||s.status!=='active'||o.missileCooldown>0||o.weapons<=0||o.hull<=0||o.blackout>0||o.ammo[$('missile').value]<=0;$('ammoStatus').textContent=o.ammo[$('missile').value]+' remaining'+(o.missileCooldown>0?' · '+o.missileCooldown.toFixed(1)+'s':'');
  const incoming=s.incoming.filter(p=>p.eta>0&&p.closestApproach<1000).sort((a,b)=>a.eta-b.eta)[0];
@@ -132,14 +133,51 @@ for(const id of ['size','missile'])$(id).addEventListener('change',e=>e.target.b
 $('delay').addEventListener('keydown',e=>{if(['Enter','Escape'].includes(e.key)){e.stopPropagation();e.target.blur();}});
 document.addEventListener('focusin',e=>{if(e.target.closest('dialog,input,select,textarea'))clearActions();});
 const typing=e=>['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||!!document.querySelector('dialog[open]');
-document.addEventListener('keydown',e=>{audio.unlock();if(menuOpen)return;if(e.code==='KeyL'&&!e.repeat&&!typing(e)&&!isPaused()&&lastSnapshot?.heist?.window){e.preventDefault();heistUI.ask();return;}if(/^F[1-4]$/.test(e.code)&&!document.querySelector('dialog[open]')){e.preventDefault();if(!e.repeat)cockpit.toggle(e.code);return;}const code=canonicalKey(settings,e.code);if(!code)return;if(typing(e)||isPaused())return;const lessonKeys={KeyW:'pitch',KeyS:'pitch',KeyA:'yaw',KeyD:'yaw',KeyQ:'roll',KeyE:'roll',KeyX:'cut',KeyV:'fragment'};if(lessonKeys[code])tutorial.notify(lessonKeys[code]);if(['Space','KeyA','KeyS','KeyD','KeyV','KeyW','KeyQ','KeyE','KeyX','ShiftLeft','KeyZ'].includes(code))e.preventDefault();if(code==='Space'&&!e.repeat)pendingFire=true;keys[code]=true;if(code==='KeyV'&&!e.repeat){const sizes=['fine','medium','large'];$('size').value=sizes[(sizes.indexOf($('size').value)+1)%sizes.length];}if(code==='KeyX')throttle=0;});document.addEventListener('keyup',e=>{const code=canonicalKey(settings,e.code);if(code)keys[code]=false;});window.addEventListener('blur',clearActions);
-$('mapFeed').addEventListener('click',()=>{if(hud.selected!=null)tutorial.notify('lock');});$('space').addEventListener('click',e=>{if(hud.click(e.offsetX,e.offsetY)!=null)tutorial.notify('lock');});
-$('space').addEventListener('pointermove',e=>{hud.setPointer(e.offsetX,e.offsetY);tutorial.notify(e.buttons===2?'camera':'aim');});$('space').addEventListener('contextmenu',e=>e.preventDefault());$('space').addEventListener('wheel',e=>{e.preventDefault();tutorial.notify('spread');const s=role==='guest'?guestSnapshot:lastSnapshot;
+document.addEventListener('keydown',e=>{
+ audio.unlock();
+ if(menuOpen||typing(e))return;
+ const code=canonicalKey(settings,e.code);
+ if(!code)return;
+ e.preventDefault();
+ if(/^F[1-4]$/.test(code)){if(!e.repeat)cockpit.toggle(code);return;}
+ if(code==='KeyP'){if(!e.repeat)$('pause').click();return;}
+ if(isPaused())return;
+ if(code==='KeyR'){if(!e.repeat)$('resetMap').click();return;}
+ if(code==='KeyL'&&!e.repeat&&lastSnapshot?.heist?.window){heistUI.ask();return;}
+ if(code==='Minus'||code==='Equal'){changeDispersion(code==='Minus'?-120:120);return;}
+ if(!e.repeat)tutorial.notify(code);
+ if(code==='Space'&&!e.repeat)pendingFire=true;
+ if(code==='KeyG'&&!e.repeat)pendingLaunch=true;
+ keys[code]=true;
+ if(code==='KeyV'&&!e.repeat){
+  const sizes=['fine','medium','large'];
+  $('size').value=sizes[(sizes.indexOf($('size').value)+1)%sizes.length];
+ }
+ if(code==='KeyX')throttle=0;
+});
+document.addEventListener('keyup',e=>{const code=canonicalKey(settings,e.code);if(code)keys[code]=false;});window.addEventListener('blur',clearActions);
+for(const id of ['space','mapFeed']){
+ const canvas=$(id);
+ canvas.addEventListener('pointermove',e=>{
+  if(e.buttons===(settings.swapMouse?1:2)&&(e.movementX||e.movementY))tutorial.notify(id==='space'?'combat':'map');
+ });
+}
+for(const type of ['click','auxclick'])$('space').addEventListener(type,e=>{
+ if(e.button===(settings.swapMouse?2:0))hud.click(e.offsetX,e.offsetY);
+});
+$('space').addEventListener('pointermove',e=>hud.setPointer(e.offsetX,e.offsetY));
+$('space').addEventListener('contextmenu',e=>e.preventDefault());
+$('space').addEventListener('wheel',e=>{e.preventDefault();changeDispersion(e.deltaY);},{passive:false});
+$('size').addEventListener('change',()=>tutorial.notify('KeyV'));
+function changeDispersion(delta){
+ const s=role==='guest'?guestSnapshot:lastSnapshot;
  if(!s)return;
  const range=hud.aim(s).range,current=shot(range);
- const next=current.dispersion*Math.exp(e.deltaY*.0015);
+ const next=current.dispersion*Math.exp(delta*.0015);
  // Zero keeps the minimum selected as the target range changes.
- dispersion=next<=playerDispersion(0,range,current.delay)?0:Math.min(.12,next);},{passive:false});
+  dispersion=next<=playerDispersion(0,range,current.delay)?0:Math.min(.12,next);
+ if(shot(range).dispersion!==current.dispersion)tutorial.notify('spread');
+}
 $('fire').onclick=()=>{if(!isPaused())pendingFire=true;};
 $('launch').onclick=()=>{if(!isPaused())pendingLaunch=true;};
 $('pause').onclick=()=>{if(role==='guest')return;paused=!paused;clearActions();remoteInput={};
@@ -185,7 +223,12 @@ const tutorial=createTutorial({
 $('systemsButton').addEventListener('click',()=>tutorial.notify('systems'));
 $('flightSchool').onclick=()=>{if(role!=='local'||tutorial.active)return;$('helpDialog').close();tutorial.open();};
 const controlCopy=[...document.querySelectorAll('#helpDialog p,.drive-status span,.crew-note')].map(element=>({element,text:element.textContent}));
-function refreshControls(){game.aiDifficulty=settings.difficulty;audio.setVolume(settings.volume);for(const {element,text} of controlCopy)element.textContent=formatControls(text,settings);$('fire').textContent='Fire · '+keyLabel(settings.bindings.fire);$('size').parentElement.firstChild.textContent='Fragments · '+keyLabel(settings.bindings.fragment);}
+function refreshControls(){game.aiDifficulty=settings.difficulty;audio.setVolume(settings.volume);for(const {element,text} of controlCopy)element.textContent=formatControls(text,settings);$('fire').textContent='Fire · '+keyLabel(settings.bindings.fire);$('size').parentElement.firstChild.textContent='Fragmentation · '+keyLabel(settings.bindings.fragment);
+ $('launch').textContent='Launch missile · '+keyLabel(settings.bindings.launch);
+ for(const button of document.querySelectorAll('[data-view]'))button.textContent=formatControls(button.dataset.view,settings)+' ⛶';
+ document.querySelector('[data-leela]').firstChild.textContent=formatControls('Ask Leela to blast the ship in a random direction (press L)',settings);
+ tutorial.refresh?.();
+}
 let optionsWasPaused=false;
 const options=createOptions(settings,{onChange:refreshControls,onOpen(){optionsWasPaused=paused;if(role==='local')paused=true;keys={};audio.unlock();},onClose(){if(role==='local')paused=optionsWasPaused;}});
 const menu=createMainMenu({heist(){

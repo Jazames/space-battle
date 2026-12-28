@@ -39,13 +39,22 @@ export function surface(canvas){
  ctx.font='11px ui-monospace, monospace';
  return {ctx,w,h};
 }
+// Anchor the expanding wave to the measured launch point in the
+// shooter's inertial frame. Keep it legible even at solar-system zoom.
+export function flashWave(alert,s,k){
+ const age=s.time-alert.observedAt;
+ if(age<0||age>=2)return null;
+ const source=s.contacts?.find(c=>c.id===alert.owner&&c.firm);
+ const position=source?add(alert.position,scale(source.velocity,s.time-alert.firedAt)):alert.position;
+ return {position,radius:3+age*Math.max(18,8000*k),alpha:(1-age/2)*.6};
+}
 export function createMap(canvas,hud,focus,settings){
  const camera={...home},controls=attachOrbitControls(canvas,camera,settings);
  let radius=250000,hits=[],next=0,opening=false;
  const reset=()=>{controls.reset();Object.assign(camera,home);next=0;};
  document.getElementById('resetMap').onclick=reset;
  canvas.oncontextmenu=e=>e.preventDefault();
- canvas.onauxclick=e=>{if(e.button===1)reset();};
+ canvas.onauxclick=e=>{if(e.button===1)reset();else if(e.button===2&&settings.swapMouse)select(e);};
  canvas.onwheel=e=>{
   e.preventDefault();
   radius=Math.min(1e13,Math.max(500,radius*Math.exp(e.deltaY*.0016)));next=0;
@@ -54,8 +63,9 @@ export function createMap(canvas,hud,focus,settings){
   const dist=p=>Math.hypot(e.offsetX-p.x,e.offsetY-p.y);
   return hits.filter(p=>dist(p)<15).sort((a,b)=>dist(a)-dist(b))[0];
  }
- canvas.onclick=e=>{hud.select(pick(e)?.id);next=0;};
- canvas.ondblclick=e=>{const hit=pick(e);if(hit)focus(hit.id);};
+ function select(e){hud.select(pick(e)?.id);next=0;}
+ canvas.onclick=e=>{if(!settings.swapMouse)select(e);};
+ canvas.ondblclick=e=>{if(settings.swapMouse)return;const hit=pick(e);if(hit)focus(hit.id);};
  return {reset,draw(s,now){
   if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
   const wide=['intro','chase'].includes(s.heist?.phase);
@@ -108,6 +118,14 @@ export function createMap(canvas,hud,focus,settings){
     if((self&&hi<1)||(!self&&travel>Math.min(w,h)))break;
    }
    g.globalAlpha=1;
+  }
+  for(const alert of s.railgunAlerts||[]){
+   const wave=flashWave(alert,s,k);
+   if(!wave)continue;
+   const [x,y]=relative(wave.position),r=wave.radius;
+   const glow=g.createRadialGradient(x,y,0,x,y,r);
+   glow.addColorStop(0,'#94dfff15');glow.addColorStop(.86,'#95dbff50');glow.addColorStop(1,'#a6e7ffbf');
+   g.save();g.globalAlpha=wave.alpha;g.fillStyle=glow;circle(x,y,r);g.fill();g.restore();
   }
   path(own,'white',true);
   for(const c of s.contacts||[s.contact]){

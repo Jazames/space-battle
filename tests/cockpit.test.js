@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {orbitPath,mapProjection} from '../src/orbit-map.js';
+import {flashWave,orbitPath,mapProjection} from '../src/orbit-map.js';
 import {createGame,step} from '../src/sim.js';
 import {blast} from '../src/combat.js';
 import {pilotQuality} from '../src/cockpit.js';
@@ -51,4 +51,13 @@ test('EMP restores video after six seconds while tracking waits twelve',()=>{
  for(let i=0;i<6;i++)step(g,1);
  assert.equal(p.sensorBlackout,0);
  assert.ok(pilotQuality(p)>0);
+});
+
+test('map flash expands, follows launch velocity and fades after two seconds',()=>{
+ const alert={owner:'enemy',position:[1,0,0],observedAt:1,firedAt:1};
+ const s={time:1,contacts:[{id:'enemy',firm:true,velocity:[10,0,0]}]};
+ const start=flashWave(alert,s,.005);s.time=2;
+ const mid=flashWave(alert,s,.005);
+ assert.deepEqual(mid.position,[11,0,0]);assert.ok(mid.alpha<start.alpha&&mid.radius>start.radius);
+ s.time=3;assert.equal(flashWave(alert,s,.005),null);
 });

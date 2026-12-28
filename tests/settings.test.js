@@ -1,3 +1,4 @@
+import {adjustThrottle} from '../src/settings.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {loadSettings,bindKey,canonicalKey,formatControls,DEFAULT_BINDINGS} from '../src/settings.js';
 import {createGame,step} from '../src/sim.js';import {sub,len,dot} from '../src/flight.js';import {destroy} from '../src/combat.js';
@@ -27,4 +28,15 @@ test('Z decreases throttle and X cuts it, preserving custom bindings on migratio
  assert.equal(read(old,2).bindings.throttleDown,'ControlLeft');
  bindKey(settings,'throttleDown','KeyB');
  assert.equal(formatControls('Z down / X cut',settings),'B down / X cut');
+});
+
+test('new controls survive older bindings and a full throttle sweep takes seven seconds',()=>{
+ const s=loadSettings({getItem:()=>JSON.stringify({bindings:{fire:'KeyG'}})});
+ assert.equal(canonicalKey(s,'KeyG'),'Space');
+ assert.equal(canonicalKey(s,'Space'),'KeyG');
+ bindKey(s,'launch','KeyJ');bindKey(s,'combat','F6');
+ assert.equal(formatControls('G to launch, F2 combat',s),'J to launch, F6 combat');
+ assert.ok(adjustThrottle(0,1,6)<1);
+ assert.equal(adjustThrottle(0,1,7),1);
+ assert.equal(adjustThrottle(1,-1,7),0);
 });

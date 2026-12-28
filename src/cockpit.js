@@ -87,7 +87,7 @@ export function createCockpit(renderer,hud,settings){
  $('missileWarning').onclick=e=>focusAlert(current&&firstThreat(current),e.currentTarget);
  $('railgunWarning').onclick=e=>focusAlert(current&&latestShooter(current),e.currentTarget);
  const map=createMap($('mapFeed'),hud,focus,settings);
- combat.ondblclick=()=>focus(hud.selected);
+ combat.ondblclick=()=>{if(!settings.swapMouse)focus(hud.selected);};
  pilot.oncontextmenu=e=>e.preventDefault();
  pilot.onwheel=e=>{
   e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),1,8);
