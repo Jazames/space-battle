@@ -66,6 +66,7 @@ function ambush(){
 }
 test('Act 3 opens at 4 g away from the group under Snark tracking',()=>{
  const g=ambush(),p=g.ships[0];
+ assert.ok(g.checkpoint.ships.slice(1).every(s=>Math.abs(len(sub(s.position,g.checkpoint.ships[0].position))-600000)<1e-6));
  assert.equal(g.heist.phase,'ambush');
  assert.equal(g.ships.length,5);
  assert.equal(p.driveMode,'fusion');
@@ -387,6 +388,11 @@ test('Act 2 first salvo waits for actual fusion thrust, then fires at 20 seconds
  step(g,1,{player:{throttle:4/12}});
  assert.equal(s.ammo.emp,7);
  assert.ok(Math.abs(g.projectiles.find(m=>m.kind==='missile').launchedAt-start-20)<1e-6);
+ assert.equal(g.heist.remaining,0);
+ assert.ok(Math.abs(g.heist.nextSalvo-start-65)<1e-6);
+ for(let i=0;i<7;i++)step(g,1);
+ assert.equal(s.ammo.emp,7);
+
 });
 
 test('fast coasting contacts stay steady between 10 Hz sensor samples',()=>{
@@ -398,5 +404,36 @@ test('fast coasting contacts stay steady between 10 Hz sensor samples',()=>{
   const view=snapshot(g),track=view.contacts.find(c=>c.id===target.id);
   assert.ok(len(sub(track.position,target.position))<5,'contact jumped between readings');
   assert.equal(track.observationTime,g.heist.contacts[target.id].time);
+ }
+});
+
+test('Act 2 counts only active incoming missiles when limiting subsequent salvos',()=>{
+ const g=setup(),[player,,,,ship]=g.ships,h=g.heist;
+ Object.assign(h,{phase:'fight',launcher:ship.id,nextSalvo:0,openingSalvo:false});
+ g.tracks[ship.id].position=add(ship.position,[0,0,100000]);
+ const incoming=()=>createMissile(g,ship,'emp',ship.forward);
+ g.projectiles=[incoming(),incoming(),incoming(),{...incoming(),kind:'missile-debris'},createMissile(g,player,'emp',player.forward)];
+ assert.equal(hunterCommand(g,ship).launch,false);
+ g.projectiles.shift();
+ assert.equal(hunterCommand(g,ship).launch,true);
+ assert.equal(h.remaining,0);
+ assert.equal(h.nextSalvo,45);
+});
+
+test('the Act 3 group closes on a straight 5 g escape burn in about three minutes',()=>{
+ const g=ambush(),[p,...ships]=g.ships;
+ // Isolate the approach from damage, projectile dodges and victory.
+ for(const s of ships)s.weapons=0;
+ const minimum=ships.map(()=>({distance:Infinity}));
+ for(let t=1;t<=190;t++){
+  step(g,1,{player:{throttle:5/12}});
+  for(const [i,s] of ships.entries()){
+   const distance=len(sub(s.position,p.position));
+   if(distance<minimum[i].distance)minimum[i]={distance,t};
+  }
+ }
+ for(const {distance,t} of minimum){
+  assert.ok(t>=175&&t<=185,'closest pass at '+t+' s');
+  assert.ok(distance<12000,'miss distance '+distance+' m');
  }
 });

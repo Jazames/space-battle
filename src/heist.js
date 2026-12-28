@@ -164,9 +164,15 @@ function ambush(g){
  g.ships=[p,...h.reserve];delete h.reserve;
  for(const [i,s] of g.ships.slice(1).entries()){
   const direction=i===0?aftEscape(p,()=>.5):unit(add(scale(flight,-.4),rotate(side,flight,i*2*Math.PI/3)));
-  s.position=add(p.position,scale(direction,i===0?35000:60000+12000*i));
-  s.velocity=sub(p.velocity,scale(direction,250+i*100));
-  initializeFlight(s,scale(direction,-1));
+  // The group is already closing after the coast. Choose its approach
+  // velocity so a 4 g burn meets White Cat's 5 g escape course in 3 min.
+  const offset=scale(direction,600000),eta=180;
+  const crossing=sub(scale(flight,.5*5*G*eta*eta),offset);
+  const burn=scale(unit(crossing),pursuitLimit*G);
+  s.position=add(p.position,offset);
+  s.velocity=add(p.velocity,sub(scale(crossing,1/eta),scale(burn,.5*eta)));
+  initializeFlight(s,burn);
+  s.gravity=orbitalGravity(s.position,g.environment.mu);
   s.nextVolley=g.time+elapsed+6+i*3;
  }
  const boss=g.ships[1];boss.name='Mining torchship';
@@ -279,7 +285,8 @@ export function hunterCommand(g,s,now=g.time){
  const ambush=h.phase==='ambush',special=ambush&&s.id===h.sweaty;
  if(ambush)state.nextReaction=g.time;
  const r=sub(tr.position,s.position),range=len(r),v=sub(tr.velocity,s.velocity);
- const course=chase?crossingCourse(r,v,sub(tr.acceleration,s.gravity),availableThrust(s)):
+ const approaching=ambush&&h.clock<180&&range>50000;
+ const course=chase||approaching?crossingCourse(r,v,sub(tr.acceleration,s.gravity),availableThrust(s)):
   add(r,scale(v,Math.min(65,range/1600)));
  // Start traversing before the brief firing window on a high-speed pass.
  if(chase){
@@ -304,6 +311,7 @@ export function hunterCommand(g,s,now=g.time){
  c.launch=false;
  if(special){
   c.fire=c.fire&&h.clock>6;
+  if(approaching)Object.assign(c,steer(s,course,pursuitLimit/12,false));
   const pulse=s.railgunAlerts?.filter(a=>a.owner==='player').at(-1);
   if(pulse&&pulse.id!==s.lastPulse){
    s.lastPulse=pulse.id;s.dodgeUntil=g.time+Math.min(25,range/8000+4);s.jitter=Math.random();
@@ -318,7 +326,9 @@ export function hunterCommand(g,s,now=g.time){
   if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&h.nextSalvo!=null&&g.time+1e-8>=h.nextSalvo&&(h.openingSalvo||range<500000)){
-   if(!h.remaining)h.remaining=3;
+   const incoming=g.projectiles.filter(p=>p.kind==='missile'&&p.owner!=='player'&&p.targetId==='player').length;
+   if(incoming>=3)return c;
+   if(!h.remaining)h.remaining=h.openingSalvo?1:3-incoming;
    c.launch=true;c.missile='emp';h.nextSalvo=g.time+(--h.remaining?2:45);
    if(!h.remaining)h.openingSalvo=false;
   }
