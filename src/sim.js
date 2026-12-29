@@ -1,3 +1,4 @@
+import {encounterOrbits} from './encounter-orbits.js';
 import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
@@ -36,21 +37,15 @@ export function createGame(scenario='training',options={}){
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
  const pilots=['player','enemy'];
  if(scenario==='multiplayer')for(const id of ['guest2','guest3'])if(options.models?.[id])pilots.push(id);
- const ships=pilots.map((id,i)=>({id,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],name:i?'Opponent':'White Cat',position:rotate([0,r,i*(scenario==='dogfight'?PROJECTILE_SPEED*20:30000)]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0]),hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,empCooldown:0,thrust:0,emittingUntil:5,radius:65}));
- // Space pilots evenly around a circle tangent to the orbit. Adjacent
- // ships start 30 km apart, just as in a two-pilot match.
  const group=pilots.length>2;
- if(group){
-  const radius=15000/Math.sin(Math.PI/pilots.length);
-  for(const [i,s] of ships.entries()){
-   const angle=i*2*Math.PI/pilots.length;
-   s.position=rotate([radius*Math.sin(angle),r,-radius*Math.cos(angle)]);
-  }
- }
- for(const ship of ships){
-  const model=shipModel(options.models?.[ship.id]);
-  ship.model=model.id;ship.name=model.name;
- }
+ const orbits=scenario==='dogfight'||scenario==='multiplayer'?encounterOrbits(environment,pilots.length,rotate):null;
+ const ships=pilots.map((id,i)=>{
+  const model=shipModel(options.models?.[id]);
+  const start=orbits?.starts[i]??{position:rotate([0,r,i*30000]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0])};
+  return {id,model:model.id,name:model.name,...start,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],
+   hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,
+   empCooldown:0,thrust:0,emittingUntil:5,radius:65};
+ });
  if(school)schoolFormation(ships);
  if(heist)formation(ships,environment);
  const g={scenario,environment,time:0,status:'active',ships,projectiles:[],events:[],tracks:{},nextId:1,commands:{},history:[]};
@@ -58,7 +53,8 @@ export function createGame(scenario='training',options={}){
  for(const s of ships){
   const other=ships.find(t=>t!==s);
   const outbound=s.id==='enemy'&&aiScenarios.has(scenario)&&fliesOutbound(s.model);
-  initializeFlight(s,group?sub(rotate([0,r,0]),s.position):s.schoolForward??(outbound?sub(s.position,other.position):sub(other.position,s.position)));
+  initializeFlight(s,group?sub(orbits.meeting,s.position):s.schoolForward??(outbound?sub(s.position,other.position):sub(other.position,s.position)));
+  if(orbits)s.up=unit(sub(orbits.meeting,scale(s.forward,dot(s.forward,orbits.meeting))));
  }
  for(const s of ships){
   s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;

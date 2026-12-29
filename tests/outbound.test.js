@@ -19,9 +19,13 @@ for(const enemy of ['Heian-Maru','Ice-Tow']){
   const command=fly(enemy);
   assert.deepEqual([command.yaw,command.pitch,command.roll],[0,0,0]);
   assert.equal(command.throttle,aiCommand(o.own,o.track,0).throttle);
+  // The orbit initially carries the freighter toward the player. Its
+  // outbound burn must reduce the closing speed before reversing it.
+  const initial=dot(sub(ship.velocity,player.velocity),away);
+  assert.ok(initial<0);
   for(let i=0;i<7;i++)step(g,1);
   assert.ok(dot(ship.forward,away)>.99999);
-  assert.ok(dot(sub(ship.velocity,player.velocity),away)>0);
+  assert.ok(dot(sub(ship.velocity,player.velocity),away)>initial);
  });
  test(enemy+' retains normal human piloting and multiplayer spawn',()=>{
   const g=createGame('multiplayer',{models:{player:enemy,enemy}});

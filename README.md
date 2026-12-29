@@ -42,7 +42,7 @@ Amber translucent dots predict each observed contact's motion through the estima
 
 ## Combat and sensors
 
-Railgun rounds travel at 8,000 m/s, about 3.75 seconds over the initial 30 km. Each shot breaks into 96 fine, 24 medium, or 6 large individually integrated shards. Swept collision catches hits between steps. Fine shards primarily damage sensors; larger shards can penetrate armor and damage sensors, weapons, reactor and engines along their path. Fragment mass/energy, armor, capped-cylinder hull geometry and internal component volumes are gameplay approximations.
+Railgun rounds travel at 8,000 m/s relative to the firing ship. Each shot breaks into 1,536 fine, 512 moderate, or 30 coarse individually integrated shards. Swept collision catches hits between steps. Fine shards primarily damage sensors; larger shards can penetrate armor and damage sensors, weapons, reactor and engines along their path. Fragment mass/energy, armor, capped-cylinder hull geometry and internal component volumes are gameplay approximations.
 
 Conventional, nuclear and EMP missiles have separate ammunition and cooldowns. Missiles carry independent seekers and use retarded target observations. Nuclear damage falls off over a local 2.2 km radius; EMP reaches 1,000 km. The forward camera recovers after six seconds and the rest of the sensors after twelve. In Sedna Heist those times are ten and twenty seconds. Leela’s decision window remains ten seconds. Ship destruction triggers nuclear damage and EMP, with cascades guarded against repeated detonation. These are fictional game rules, not real weapons engineering. Reference-surface collisions destroy ships; atmospheric drag is absent.
 
@@ -186,7 +186,9 @@ See the [tutorial and controls review](TUTORIAL_REVIEW.md) for practice rules, c
 
 ## Game menu and onboard audio
 
-The game opens at a four-item main menu: Single player scenarios, Multiplayer (untested), Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The usual opening approach lasts five seconds unless an evasive maneuver starts sooner. Tutorial practice is separate.
+Dogfights and two-player multiplayer matches start 500 km apart on opposing orbital paths. With three or four pilots, the starting points are each 250 km from the crossing and the approaches are spaced 120° or 90° apart. All ships start at the chosen altitude. Coasting brings them to the crossing at the same time, including corrections for the parent planet’s gravity around moons. Thrust and steering can change the encounter.
+
+Multiplayer pilots start with the drive off. Dogfight ships retain the 1.8 g opening burn for the usual five-second approach unless they evade sooner. Heian Maru and Ice-Tow AI still point and burn away from the player while their initial orbital velocity carries them toward the crossing.
 
 Options save volume and keyboard bindings in local browser storage; duplicate keys swap assignments, and Controls/tutorial instructions reflect the bindings. Audio is synthesized locally after a user gesture, with distinct sounds only for your own actual railgun shots, your living crew becoming unconscious, and newly detected missile warnings. No distant shots or explosion sounds are generated. Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
 
