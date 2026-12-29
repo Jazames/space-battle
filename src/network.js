@@ -43,7 +43,7 @@ export class PeerLink {
 
   _fail(message) {
     this.error = message;
-    this.close();
+    this.close(false);
     this._state('error', message);
   }
 
@@ -199,7 +199,7 @@ export class PeerLink {
     } catch { this._fail('Unable to send peer message.'); return false; }
   }
 
-  close() {
+  close(notify = true) {
     clearTimeout(this.handshakeTimer);
     clearTimeout(this.assemblyTimer);
     this.assemblyTimer = null; this.assembly = null;
@@ -210,6 +210,6 @@ export class PeerLink {
     this.pc = null;
     if (channel) { channel.onclose = null; channel.onerror = null; channel.onmessage = null; channel.onopen = null; channel.close(); }
     if (pc) { pc.onconnectionstatechange = null; pc.ondatachannel = null; pc.close(); }
-    this._state('closed');
+    if (notify) this._state('closed');
   }
 }
