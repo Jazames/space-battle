@@ -45,7 +45,9 @@ await p.keyboard.press('Space');
  assert.deepEqual(await snap(),before);
  assert.equal(before[3],12);
  await p.keyboard.press('Escape');
+if(!await p.isVisible('#networkButton'))await click('#more summary');
 await click('#networkButton');
+ await click('#guestTab');
  await click('#join');
  assert.match(await p.textContent('#networkState'),/signaling JSON/);
  await p.keyboard.press('Escape');
@@ -75,15 +77,17 @@ const h=await open(),g=await open();
 for(const p of [h,g])await p.click('[data-multi]');
 await h.selectOption('#networkShip','Fast-Burn-Liner');
 await g.selectOption('#networkShip','Lonestar');
-const signal=async(p,id)=>{await p.click('#'+id);
- await p.waitForFunction(()=>document.querySelector('#outgoing').value.length>0);return p.inputValue('#outgoing')};
-await g.fill('#incoming',await signal(h,'host'));
- console.log('offered');
- await h.fill('#incoming',await signal(g,'join'));
- console.log('answered');
- await h.click('#accept');
-for(const p of [h,g]){await p.waitForFunction(()=>spaceBattle.peer.ready&&spaceBattle.snapshot?.time>.05);
- await p.keyboard.press('Escape')}
+await g.click('#guestTab');
+await h.click('#host');
+await h.waitForFunction(()=>!!document.querySelector('#outgoing').value);
+await g.fill('#guestCode',await h.inputValue('#outgoing'));
+await g.click('#join');
+await g.waitForFunction(()=>!!document.querySelector('#returnCode').value);
+await h.fill('#incoming',await g.inputValue('#returnCode'));
+await h.click('#accept');
+await h.waitForFunction(()=>!document.querySelector('#incoming').value);
+await h.click('#startMatch');
+for(const p of [h,g])await p.waitForFunction(()=>spaceBattle.peer.ready&&spaceBattle.snapshot?.time>.05);
 for(const [page,own,other] of [[h,'FAST-BURN LINER','Lonestar Security'],[g,'LONESTAR','Fast-Burn Liner']]){
  await page.waitForFunction(([a,b])=>document.querySelector('#shipModelStatus').textContent.startsWith(a)&&document.querySelector('.contact-card-title')?.textContent===b,[own,other]);
 }
@@ -94,6 +98,7 @@ console.log('linked');
  await g.waitForFunction(()=>spaceBattle.snapshot.own.throttle>.1);
  await g.keyboard.up('ShiftLeft');
 await g.evaluate(()=>{document.querySelector('.contact-card').dataset.old='1'});
+ if(!await h.isVisible('#restart'))await h.click('#more summary');
  await h.click('#restart');
  await g.waitForFunction(()=>document.querySelector('.contact-card')&&!document.querySelector('.contact-card').dataset.old);
 await g.waitForTimeout(600);
@@ -106,15 +111,16 @@ await h.click('#pause');
  console.log('pause OK');
 await h.click('#pause');
 await g.waitForFunction(()=>document.querySelector('#launch').disabled);
-await h.click('#restart');
+if(!await h.isVisible('#restart'))await h.click('#more summary');
+ await h.click('#restart');
 await g.waitForFunction(()=>!document.querySelector('#launch').disabled);
 await g.keyboard.down('ShiftLeft');
 await g.waitForFunction(()=>spaceBattle.snapshot.own.throttle>.05);
 await g.keyboard.up('ShiftLeft');
 }
 try{
- await local();
+ if(!process.argv.includes('--multiplayer'))await local();
  await multiplayer();
  assert.deepEqual(errors,[]);
- console.log('Browser controls, tutorial, and two-peer checks passed.');
+ console.log('Browser checks passed.');
 }finally{await browser.close();}

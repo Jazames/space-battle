@@ -13,7 +13,7 @@ import {initializeDamageUI,updateDamageUI,damageCommand,resetDamageControls} fro
 import {createGame,step,snapshot} from './sim.js';
 import {createRenderer} from './render.js';
 import {createGunneryHUD} from './gunnery-hud.js';
-import {PeerLink} from './network.js';
+import {createMultiplayer} from './multiplayer-ui.js';
 import {sanitizeCommand} from './commands.js';
 import {SnapshotEncoder,SnapshotDecoder} from './snapshot-wire.js';
 import {SnapshotBuffer} from './snapshot-buffer.js';
@@ -24,25 +24,26 @@ const cockpit=createCockpit(renderer,hud,settings);
 let environmentOptions={date:'2100-03-14',body:'Europa',altitudeKm:500,phaseDeg:0,inclinationDeg:0};
 const audio=createGameAudio();audio.setVolume(settings.volume);let menuOpen=true,reminderOffered=false;
 let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),accumulator=0,networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,dispersion=DEFAULT_DISPERSION,pendingDamage={},lastSnapshot=null;
-const encoder=new SnapshotEncoder(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
+let nextSave=0;
+const encoders=new Map(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
 let matchId=crypto.randomUUID(),receivedMatchId=null;
 const heistUI=createHeistUI({retry:()=>reset(),menu:()=>$('mainMenuButton').click(),cruise:()=>{throttle=5.5/12;}});
 const results=createMatchResults({retry:()=>reset(),menu:()=>$('mainMenuButton').click()});
-function resetTransport(){encoder.reset();decoder.reset();snapshotBuffer.reset();receivedMatchId=null;guestSnapshot=null;remoteInput={};networkClock=0;}
+function resetTransport(){encoders.clear();decoder.reset();snapshotBuffer.reset();receivedMatchId=null;guestSnapshot=null;remoteInput={};networkClock=0;}
 initializeDamageUI();
 const contactCards=createContactCards($('contactCards'));
 const stats=pairs=>pairs.map(([label,value])=>`<div class="stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
 function clearActions(){keys={};pendingFire=pendingLaunch=false;}
 function selectedModels(){
  return role==='local'?{player:menu.fleet.player.id,enemy:menu.fleet.opponent.id}:
-  {player:peer.localModel,enemy:peer.remoteModel};
+  network.host.models;
 }
 function resetPilot(initialThrottle){
  clearActions();pendingDamage={};resetDamageControls();remoteInput={};
  throttle=initialThrottle;networkClock=0;
  heistUI.reset();contactCards.reset();results.reset();audio.reset();hud.reset();renderer.resetView();cockpit.reset();
 }
-function isPaused(){return paused||(role==='local'&&!!document.querySelector('dialog[open]'));}
+function isPaused(){return paused||(role!=='local'&&!network.playing)||(role==='local'&&!!document.querySelector('dialog[open]'));}
 function receiveSnapshot(message){
  const changed=message.matchId!==receivedMatchId;
  if(changed)decoder.reset();
@@ -54,20 +55,46 @@ function receiveSnapshot(message){
  }
  guestSnapshot=next;snapshotBuffer.push(next);
 }
-const peerHandlers={onMessage(message){if(!message||typeof message!=='object')return;if(message.type==='input'&&role==='host'&&!paused&&message.matchId===matchId){const next=sanitizeCommand(message.command);remoteInput={...next,repairCompartment:next.repairCompartment||remoteInput.repairCompartment,isolateCompartment:next.isolateCompartment||remoteInput.isolateCompartment,fire:!!next.fire||!!remoteInput.fire,launch:!!next.launch||!!remoteInput.launch};}if(message.type==='snapshot-wire'&&role==='guest')receiveSnapshot(message);
- if(message.type==='pause'&&role==='guest'&&message.matchId===receivedMatchId){paused=!!message.paused;clearActions();}
- },onState(state,detail){if(state==='connected'){
-  // Initial offer precedes the guest choice. Set it before starting the
-  // worker, and preserve both hulls when reconnecting a running match.
-  if(role==='host'&&game.time===0&&simulation.pendingGame===game){
-   const guest=shipModel(peer.remoteModel);
-   game.ships[1].model=guest.id;game.ships[1].name=guest.name;
-  }
-  remoteInput={};paused=false;$('pause').textContent='Pause';} $('networkState').textContent=state.toUpperCase()+(detail?' · '+detail:'');$('mode').textContent=state==='connected'?role.toUpperCase()+' / LINK ACTIVE':role.toUpperCase();if(['closed','disconnected','error'].includes(state)&&role!=='local'){paused=true;remoteInput={};clearActions();}}};
-let peer=new PeerLink(peerHandlers);
-const simulation=new SimulationClient(result=>{if(role==='guest')return;if(lastSnapshot?.heist?.phase==='defeat'&&result.own.heist?.phase!=='defeat')resetPilot(result.own.own.throttle);
- lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;if(role==='host'&&peer.ready&&result.guest)encoder.send(result.guest,(packet,encoded)=>peer.send(packet,encoded),matchId);},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});simulation.reset(game);
-function reset(scenario=$('scenario').value){$('mode').textContent=role.toUpperCase()+(peer.ready?' / LINK ACTIVE':'');matchId=crypto.randomUUID();encoder.reset();game=createGame(role==='host'?'multiplayer':scenario,{...environmentOptions,models:selectedModels()});game.aiDifficulty=settings.difficulty;guestSnapshot=null;lastSnapshot=null;accumulator=0;paused=role==='host'&&!peer.ready;resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);}
+function receiveInput(id,message){
+ if(message?.type!=='input'||role!=='host'||isPaused()||message.matchId!==matchId)return;
+ const next=sanitizeCommand(message.command),previous=remoteInput[id]||{};
+ for(const key of ['repairCompartment','isolateCompartment','fire','launch'])next[key]||=previous[key];
+ remoteInput[id]=next;
+}
+function consumeActions(){
+ pendingDamage={};pendingFire=pendingLaunch=false;
+ for(const c of Object.values(remoteInput)){
+  c.fire=c.launch=false;delete c.repairCompartment;delete c.isolateCompartment;
+ }
+}
+function sendViews(views){
+ if(!network.host?.ready||!network.playing)return;
+ for(const [id,view] of Object.entries(views)){
+  const link=network.host.links.get(id);
+  if(!encoders.has(id))encoders.set(id,new SnapshotEncoder());
+  encoders.get(id).send(view,(packet,encoded)=>link.send(packet,encoded),matchId);
+ }
+}
+const simulation=new SimulationClient(result=>{
+ if(role==='guest')return;
+ if(lastSnapshot?.heist?.phase==='defeat'&&result.own.heist?.phase!=='defeat')resetPilot(result.own.own.throttle);
+ lastSnapshot=result.own;game.aiDebug=result.debug;game.metrics=result.metrics;game.time=result.own.time;
+ if(role==='host'){
+  if(result.guests)sendViews(result.guests);
+  if(result.checkpoint)network.checkpoint(result.checkpoint);
+ }
+},message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});
+simulation.reset(game);
+function reset(scenario=$('scenario').value,restored=null){
+ $('mode').textContent=role.toUpperCase()+(role==='host'&&network.host.ready?' / LINK ACTIVE':'');
+ matchId=crypto.randomUUID();resetTransport();
+ game=restored??createGame(role==='host'?'multiplayer':scenario,{...environmentOptions,models:selectedModels()});
+ game.aiDifficulty=settings.difficulty;lastSnapshot=null;accumulator=0;paused=role==='host'&&!network.host.ready;
+ resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);
+ if(role==='host'){
+  network.checkpoint(game);nextSave=game.time+2;
+ }
+}
 function shot(range){
  return playerShot(range,dispersion,$('size').value);
 }
@@ -80,7 +107,7 @@ function command(dt,s){
  if(!paused&&s.own.blackout<=0){throttle=adjustThrottle(throttle,(keys.ShiftLeft?1:0)-(keys.KeyZ?1:0),dt);}if(keys.KeyX)throttle=0;
  const aim=hud.aim(s);
  pendingDamage={...pendingDamage,...damageCommand()};
- return {...pendingDamage,...(s.school?{exercise:tutorial.exercise,targetId:hud.selected}:{}),...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot(aim.range)};
+ return {...pendingDamage,...(s.scenario==='multiplayer'?{targetId:hud.selected}:{}),...(s.school?{exercise:tutorial.exercise,targetId:hud.selected}:{}),...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch,missile:$('missile').value,shot:shot(aim.range)};
 }
 function vitals(s){const strain=s.own.strain,crew=s.own.crew;$('crewVitals').innerHTML=crew.map(({name,strain:value,toleranceG,blackout,health=100,unconsciousSeconds=0})=>`<div class="crew-row ${value>=70?'danger':''}"><div><span>${name} · ${toleranceG.toFixed(1)} g</span><strong>${value.toFixed(0)}% strain · ${health.toFixed(0)}% health${health<=0?' · DEAD':blackout>0?' · UNCONSCIOUS '+unconsciousSeconds.toFixed(0)+'s / 120s · '+(s.own.thrust/9.80665>toleranceG?'REDUCE G':blackout.toFixed(1)+'s to wake'):''}</strong></div><div class="vital-track"><i style="width:${value}%"></i></div></div>`).join('');const severity=Math.max(0,Math.min(1,(strain-60)/40));$('bridge').style.filter=`blur(${severity*5}px)`;$('visionFade').style.opacity=severity*.95;$('blackout').style.display=s.own.blackout>0?'flex':'none';}
 function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active||!!s.heist});audio.update(s);updateAttackAlerts(s);tutorial.update(s,hud.selected);$('flightSchool').disabled=role!=='local'||tutorial.active;if(s.heist){
@@ -114,17 +141,26 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
  if(s){const stopped=isPaused();
   if(stopped)clearActions();
   const c=stopped?{}:command(dt,s);
-  if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&peer.ready&&peer.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
-  else if(simulation.worker){
-   if(!stopped){accumulator=Math.min(.1,accumulator+dt);networkClock+=dt;
-    if(accumulator>=1/60&&!simulation.busy){const h=Math.floor((accumulator+1e-9)*60)/60,inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;const includeGuest=role==='host'&&peer.ready&&networkClock>=.05;
-     if(simulation.advance(h,inputs,settings.difficulty,includeGuest)){accumulator-=h;if(includeGuest)networkClock=0;pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;delete remoteInput.repairCompartment;delete remoteInput.isolateCompartment;}
+  if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&network.guest.ready&&network.guest.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
+  else if(!stopped){
+   accumulator=Math.min(.1,accumulator+dt);networkClock+=dt;
+   if(accumulator>=1/60&&!simulation.busy){
+    const h=Math.floor((accumulator+1e-9)*60)/60;
+    const inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};
+    if(role==='host')Object.assign(inputs,remoteInput);
+    const viewers=role==='host'&&network.host.ready&&networkClock>=.05?network.host.roster.map(p=>p.id):false;
+    const save=role==='host'&&game.time>=nextSave;
+    if(simulation.worker)simulation.advance(h,inputs,settings.difficulty,viewers,save);
+    else{
+     step(game,h,inputs);
+     if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
+     lastSnapshot=snapshot(game);
+     if(viewers)sendViews(Object.fromEntries(viewers.map(id=>[id,snapshot(game,id)])));
+     if(save)network.checkpoint(game);
     }
+    accumulator-=h;if(viewers)networkClock=0;if(save)nextSave=game.time+2;
+    consumeActions();
    }
-  }else{
-   if(!stopped){accumulator+=dt;const advancing=accumulator>=1/60;while(accumulator>=1/60){const inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};if(role==='host')inputs.enemy=remoteInput;step(game,1/60,inputs);accumulator-=1/60;}if(advancing){pendingDamage={};pendingFire=pendingLaunch=false;remoteInput.fire=false;remoteInput.launch=false;}}
-   if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
-   lastSnapshot=snapshot(game);networkClock+=dt;if(role==='host'&&peer.ready&&networkClock>=.05){encoder.send(snapshot(game,'enemy'),(packet,encoded)=>peer.send(packet,encoded),matchId);networkClock=0;}
   }
   const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);
   if(current.school){
@@ -189,35 +225,12 @@ function changeDispersion(delta){
 }
 $('fire').onclick=()=>{if(!isPaused())pendingFire=true;};
 $('launch').onclick=()=>{if(!isPaused())pendingLaunch=true;};
-$('pause').onclick=()=>{if(role==='guest')return;paused=!paused;clearActions();remoteInput={};
- if(role==='host')peer.send({type:'pause',matchId,paused});
+$('pause').onclick=()=>{if(role==='guest'||role==='host'&&!network.playing)return;paused=!paused;clearActions();remoteInput={};
+ if(role==='host')network.host.broadcast({type:'pause',matchId,paused});
  if(paused)$('fire').disabled=$('launch').disabled=true;
- $('pause').textContent=paused?'Resume':'Pause';};$('restart').onclick=()=>{if(tutorial.active)tutorial.restart();else reset();};$('scenario').onchange=()=>{tutorial.stop();reset();};$('help').onclick=()=>$('helpDialog').showModal();$('networkButton').onclick=()=>$('networkDialog').showModal();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+ $('pause').textContent=paused?'Resume':'Pause';};$('restart').onclick=()=>{if(tutorial.active)tutorial.restart();else reset();};$('scenario').onchange=()=>{tutorial.stop();reset();};$('help').onclick=()=>$('helpDialog').showModal();$('networkButton').onclick=()=>network.open();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='guest'?guestSnapshot?.environment:environmentOptions;if(env){$('epochDate').value=env.date;$('orbitBody').value=env.body;$('orbitAltitude').value=env.altitudeKm;$('orbitPhase').value=env.phaseDeg;$('orbitInclination').value=env.inclinationDeg;}$('locationError').textContent=role==='guest'?'Host controls battle location.':'';$('locationDialog').showModal();};
 $('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createGame('training',options);environmentOptions=options;reset();$('locationDialog').close();}catch(error){$('locationError').textContent=error.message;}};
-async function signaling(action){
- if($('join').disabled)return;
- $('networkShip').disabled=$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=true;
- try{
-  $('networkState').textContent='Gathering connection candidates…';
-  if(action==='join'){
-   // Prepare the answer on a separate link. Bad offers must leave the
-   // current match, menu, and any existing transport intact.
-   const candidate=new PeerLink();candidate.localModel=menu.fleet.player.id;
-   try{
-    const answer=await candidate.join($('incoming').value);
-    if(!$('networkDialog').open){candidate.close();return;}
-    peer.close();peer=candidate;Object.assign(peer,peerHandlers);
-    role='guest';resetTransport();paused=true;clearActions();
-    $('outgoing').value=answer;peerHandlers.onState(peer.state);
-   }catch(error){candidate.close();throw error;}
-  }
-  if(action==='host'||action==='join'){menu.hide();menuOpen=false;audio.unlock();tutorial.stop();}
-  if(action==='host'){role='host';peer.close();peer.localModel=menu.fleet.player.id;peer.remoteModel=null;resetTransport();reset();$('outgoing').value=await peer.host();}
-  if(action==='reconnect'){if(role!=='host')throw Error('The host creates a new offer; the guest joins that offer.');paused=true;resetTransport();$('outgoing').value=await peer.reconnectHost();}if(action==='accept')await peer.accept($('incoming').value);}catch(e){$('networkState').textContent=e.message;}finally{$('networkShip').disabled=$('join').disabled=$('host').disabled=$('reconnect').disabled=$('accept').disabled=false;}}
-$('reconnect').onclick=()=>signaling('reconnect');$('host').onclick=()=>signaling('host');$('join').onclick=()=>signaling('join');$('accept').onclick=()=>signaling('accept');$('disconnect').onclick=()=>{peer.close();role='local';remoteInput={};reset();};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('outgoing').value);$('copy').textContent='Copied';}catch{$('outgoing').select();}};
-window.spaceBattle={get game(){return game;},get snapshot(){return role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));},renderer,get peer(){return peer;},reset};
-
 let tutorialWasPaused=false,returnToMenu=false,tutorialLoadout=null;
 const tutorial=createTutorial({
  formatText:text=>formatControls(text,settings),
@@ -258,8 +271,39 @@ let optionsWasPaused=false;
 const options=createOptions(settings,{onChange:refreshControls,onOpen(){optionsWasPaused=paused;if(role==='local')paused=true;keys={};audio.unlock();},onClose(){if(role==='local')paused=optionsWasPaused;}});
 const menu=createMainMenu({heist(){
  menu.hide();menuOpen=false;audio.unlock();tutorial.stop();$('scenario').value='sedna-heist';reset();
-},singlePlayer(){menu.hide();menuOpen=false;audio.unlock();$('scenario').value='dogfight';reset('dogfight');if(!reminderOffered){reminderOffered=true;tutorial.autoOpen();}},multiplayer(){audio.unlock();$('networkDialog').showModal();},options(){options.open();},tutorial(){audio.unlock();tutorial.open();}});
-$('mainMenuButton').onclick=()=>{tutorial.stop();heistUI.reset();results.reset();peer.close();role='local';remoteInput={};keys={};paused=true;menuOpen=true;audio.reset();menu.show();};
+},singlePlayer(){menu.hide();menuOpen=false;audio.unlock();$('scenario').value='dogfight';reset('dogfight');if(!reminderOffered){reminderOffered=true;tutorial.autoOpen();}},multiplayer(){audio.unlock();network.open();},options(){options.open();},tutorial(){audio.unlock();tutorial.open();}});
+const network=createMultiplayer({
+ startHost(restored){
+  if(role==='host'){
+   // A dropped link never replaces the running worker's newer state.
+   matchId=crypto.randomUUID();resetTransport();clearActions();paused=false;
+   $('mode').textContent='HOST / LINK ACTIVE';$('pause').textContent='Pause';return;
+  }
+  menu.hide();menuOpen=false;audio.unlock();tutorial.stop();role='host';
+  if(restored){
+   const {date,body,altitudeKm,phaseDeg,inclinationDeg}=restored.environment;
+   environmentOptions={date,body,altitudeKm,phaseDeg,inclinationDeg};
+  }
+  reset('multiplayer',restored);
+ },
+ startGuest(){
+  menu.hide();menuOpen=false;audio.unlock();tutorial.stop();role='guest';
+  resetTransport();clearActions();$('mode').textContent='GUEST / LINK ACTIVE';
+ },
+ receiveInput,
+ receiveGuest(message){
+  if(message?.type==='snapshot-wire')receiveSnapshot(message);
+  if(message?.type==='pause'&&message.matchId===receivedMatchId){paused=!!message.paused;clearActions();}
+ },
+ interrupt(){
+  paused=true;remoteInput={};clearActions();$('mode').textContent='LINK INTERRUPTED';
+  if(role==='host')network.host.broadcast({type:'pause',matchId,paused:true});
+ },
+ stop(){if(role!=='local')$('mainMenuButton').click();}
+});
+window.spaceBattle={get game(){return game;},get snapshot(){return role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));},renderer,get peer(){return network.host??network.guest;},reset};
+
+$('mainMenuButton').onclick=()=>{tutorial.stop();heistUI.reset();results.reset();network.leave();role='local';remoteInput={};keys={};paused=true;menuOpen=true;audio.reset();menu.show();};
 $('optionsButton').onclick=()=>options.open();
 document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
 refreshControls();menu.show();

@@ -29,3 +29,35 @@
 .heist-camera #bridge #combat,.heist-camera #bridge #scene{display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:12;background:#02060c;pointer-events:none}
 .heist-camera #scene>:not(#space),.heist-camera #contactCards,.heist-camera header,.heist-camera footer{visibility:hidden}
 .heist-camera .heist-orders{font:16px monospace;letter-spacing:2px;color:#ffcd8f}
+
+/* Manual signaling stays separate for each side of the code exchange. */
+#networkDialog{width:min(94vw,660px);max-height:94dvh;padding:23px 26px;scrollbar-color:#315062 #0c1e2c}
+#networkDialog [hidden]{display:none}
+#networkDialog h2{font-size:23px;margin:6px 0 16px}
+#networkDialog>label{position:absolute;top:33px;right:65px;display:flex;align-items:center;gap:9px;color:#b6ccda;font-size:12px;white-space:nowrap}
+#networkShip{max-width:190px;width:auto;font-size:12px}
+#networkDialog .close{top:14px;right:16px}
+.link-tabs,.code-title,.link-status,#recovery{display:flex;align-items:center;gap:8px}
+.link-tabs{margin-bottom:15px;border-bottom:1px solid #365463}
+.link-tabs button{flex:1;border:0;border-bottom:2px solid transparent;background:transparent;color:#a4bacc;padding:11px 4px}
+.link-tabs button[aria-pressed=true]{color:#83f6f6;background:#15323f;border-color:#64e4e4}
+#networkDialog .code-title{font-weight:bold;font-size:13px;min-height:31px}
+#networkDialog .code-title>label{font-size:14px;color:#dcecf5}
+#networkDialog .code-title>label,#networkDialog .code-title>span,.link-status>div,#savedMatch{flex:1}
+#networkDialog p{font-size:12px;line-height:1.45;margin:5px 0;color:#b6ccda}
+#networkDialog textarea{display:block;height:56px;min-height:45px;margin:7px 0 14px;overflow-wrap:anywhere}
+#networkDialog textarea:focus{outline:1px solid var(--cyan)}
+#networkDialog textarea[readonly]{background:#0a1924}
+#networkDialog #lobby,#recovery{padding:9px 11px;color:#bbe5e7;background:#12303d}
+#recovery{margin:10px 0}
+.link-status{margin:11px 0 7px;color:var(--cyan);font-size:12px;line-height:1.5}
+#networkDialog #storageNote,#networkState[data-error]{color:#ffbe84}
+#networkDialog summary{font-size:12px;color:#98b4c6;cursor:pointer}
+#networkDialog button.primary{background:#86edeb;color:#042129;font-weight:600}
+#networkDialog button:disabled{opacity:.45}
+@media(max-width:580px){
+ #networkDialog{padding:17px}
+ #networkDialog>label{position:static;margin-bottom:10px}
+ #networkDialog .code-title,#recovery{flex-wrap:wrap}
+ #networkDialog .code-title label{flex-basis:100%}
+}

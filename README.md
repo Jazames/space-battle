@@ -72,9 +72,18 @@ World atlas displays eight planets and 22 major moons. Twenty-eight bodies have 
 
 ## Multiplayer
 
-Both players open localhost or HTTPS. Host creates an offer and sends the complete code through their own messaging service. Guest pastes it and chooses Join, then returns the generated answer. Host pastes the answer and chooses Accept. Wait for CONNECTED and close the dialog. Each peer flies one ship; the host runs the simulation and sends sensor-filtered snapshots at about 20 Hz. Host controls location, restart and pause. Keep the host tab visible: browser background scheduling can slow or suspend its simulation. Remote fire/launch pulses are latched until the host steps.
+Open the same build over HTTPS or localhost and choose **Multiplayer (untested)**. The host and up to three guests each fly their own ship in a free-for-all.
 
-No developer-operated server is required. Google's public STUN assists direct discovery; no TURN relay is provided, so restrictive NAT/firewall combinations may fail. Signaling codes contain connection metadata. One guest, manual signaling and a protocol handshake are supported. Reconnection, latency compensation and competitive anti-cheat remain future work; the host is trusted. This increment's changed controls have not been tested in a two-browser match.
+1. Choose your ship. Under **Host a game**, click **Create invite code** and **Copy invite code**. Send the same complete code privately to all guests.
+2. Each guest selects **Join a game via a code**, pastes the invite and clicks **Create return code**. Copy the return code and send it back to the host. Keep the tab open.
+3. The host pastes one response at a time and clicks **Accept return code**. The box clears after the handshake succeeds. Check the roster and click **Start match** when everyone is present. Starting locks the roster. Generating a fresh invite invalidates outstanding replies.
+4. The host controls location, pause and restart. Keep the host tab visible. The host runs the simulation and sends each pilot their own sensor-filtered snapshots at about 20 Hz.
+
+The shared invite bundles separate WebRTC offers. Guests answer each offer in a single return code. The host applies one answer to an available connection and guests close unused candidates. With multiple slots the host initiates connectivity checks to avoid competing replies. Google's public STUN assists direct discovery. There is no signaling server or TURN relay, so restrictive networks can block the connection. Treat all codes as private and play with trusted pilots.
+
+**Recovery.** If a link drops, the match pauses. After a page refresh, open Multiplayer in the original browser and choose **Recover match**. The host sends a fresh invite to the missing pilots, accepts their fresh return codes and chooses **Resume match**. A brief interruption can recover without new codes if the original connection survives. Refreshing a page destroys its WebRTC transport. Old codes cannot restore it.
+
+On connection both browsers save a small match reference cookie and use local IndexedDB for the pilot identity or host roster and game. The host saves a checkpoint about every two simulation seconds. A host refresh resumes from the latest completed save. Recovery requires the original browser storage and all original guests. Saves expire after 24 hours. **Disconnect** or **Forget** clears local recovery. Starting a new session replaces the previous recovery option.
 
 ## Validation and attribution
 
@@ -201,7 +210,7 @@ Only Lonestar Security launches missiles automatically in Dogfight. Medium uses 
 
 Run `node scripts/playtest.js` for seeded AI matches. Two Novice pilots will wait for one another to shoot.
 
-Snapshots omit duplicated data, send object deltas with periodic full baselines, and reuse encoded JSON. The guest renders with a 75 ms movement buffer and at most 100 ms extrapolation. Lost contacts and blackout take effect immediately. Manual reconnect preserves the host match: host creates a reconnect offer, guest joins it, host accepts the answer. No host migration or page-reload recovery is provided. Remote controls are bounded and diagnostic/state-change fields are rejected. Both players should run the same build.
+Snapshots omit duplicated data, send object deltas with periodic full baselines, and reuse encoded JSON. The guest renders with a 75 ms movement buffer and at most 100 ms extrapolation. Lost contacts and blackout take effect immediately. Manual reconnect preserves the host match. Page refresh recovery uses the local checkpoint and fresh codes described above. Host migration is unavailable. Remote controls are bounded and diagnostic/state-change fields are rejected. Both players should run the same build.
 
 Earth’s Moon is now selectable with GeoMoon ephemerides, lunar orientation and the existing lunar surface map. Moon battles include Earth’s differential gravity; Io, Europa, Ganymede and Callisto include Jupiter’s. Parent motion is sampled every five seconds and interpolated. Numerical aiming and live flight share velocity-Verlet integration. Independent long-flight RK4 validation stays within two metres in the tested Galilean case. Solar tides, other moons’ perturbations and nonspherical gravity remain omitted.
 
