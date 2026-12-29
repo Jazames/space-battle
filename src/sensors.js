@@ -1,3 +1,4 @@
+import {projectileIndex} from './projectile-index.js';
 import {captureProjectiles} from './projectile-history.js';
 import {add,sub,scale,len} from './flight.js';
 import {fusionBurn,sensorCoverage,sensorSummary,sensorOperatingQuality} from './sensor-suite.js';
@@ -91,8 +92,13 @@ export function updateSensors(g,dt){
 
 export function signalArrived(now,observer,signal){return now-signal.time>=len(sub(signal.emissionPosition||signal.position,observer))/C;}
 export function recordProjectiles(g){g.projectileHistory??=[];g.projectileHistory.push({time:g.time,projectiles:captureProjectiles(g)});let horizon=.1;for(const ship of g.ships)for(const p of g.projectileHistory.at(-1).projectiles)horizon=Math.max(horizon,Math.min(2,(Math.hypot(ship.position[0]-p.position[0],ship.position[1]-p.position[1],ship.position[2]-p.position[2])+(p.cloudRadius||0))/C+.05));while(g.projectileHistory.length>2&&g.projectileHistory[1].time<g.time-horizon)g.projectileHistory.shift();}
-export function observedProjectiles(g,own){
- const ownRounds=g.projectiles.filter(p=>p.owner===own.id);if(own.sensors<=0||own.sensorBlackout>0){if(own.sensorSuite){own.sensorSuite.bearingContacts=[];own.sensorSuite.activeTracks=0;}return ownRounds;}
+export function observedProjectiles(g,own,displayOnly=false){
+ const ownRounds=[];
+ for(const c of projectileIndex(g.projectiles).batches){
+  if(c.shards[0].owner!==own.id)continue;
+  for(const p of displayOnly?c.visible:c.shards)ownRounds.push(p);
+ }
+ if(own.sensors<=0||own.sensorBlackout>0){if(own.sensorSuite){own.sensorSuite.bearingContacts=[];own.sensorSuite.activeTracks=0;}return ownRounds;}
  const history=g.projectileHistory||[],candidates=new Map();
  for(let i=history.length-1;i>=0;i--)for(const p of history[i].projectiles)if(p.owner!==own.id&&!candidates.has(p.id))candidates.set(p.id,p);
  const indices=new Map(),seen=[],used=new Map(),bearingContacts=[];

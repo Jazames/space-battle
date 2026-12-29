@@ -3,6 +3,7 @@ import {navigate,steer} from './ai-navigation.js';
 import {observeVolley} from './ai-behavior.js';
 import {signalArrived} from './sensors.js';
 import {RAILGUN_SPEED,shotPattern} from './ballistics.js';
+import {projectileIndex} from './projectile-index.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
 import {shipModel} from './fleet.js';
@@ -295,7 +296,7 @@ export function hunterCommand(g,s,now=g.time){
   const distant=retaliating&&!closePass;
   // Reserve at most one distant fine round per responder. Each one counts
   // as 1,536 future shards and can be in flight for several minutes.
-  if(distant&&g.projectiles.some(p=>p.owner===s.id&&p.kind==='round'))return orders;
+  if(distant&&projectileIndex(g.projectiles).rounds.some(p=>p.owner===s.id))return orders;
   // A distant target may outrun the gun under continuous acceleration.
   // Try a coasting prediction before waiting for another firing solution.
   let aim=predictedIntercept(s,tr);
@@ -325,7 +326,7 @@ export function hunterCommand(g,s,now=g.time){
   if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&h.nextSalvo!=null&&g.time+1e-8>=h.nextSalvo&&(h.openingSalvo||range<500000)){
-   const incoming=g.projectiles.filter(p=>p.kind==='missile'&&p.owner!=='player'&&p.targetId==='player').length;
+   const incoming=projectileIndex(g.projectiles).missiles.filter(p=>p.owner!=='player'&&p.targetId==='player').length;
    if(incoming>=3)return c;
    if(!h.remaining)h.remaining=h.openingSalvo?1:3-incoming;
    c.launch=true;c.missile='emp';h.nextSalvo=g.time+(--h.remaining?2:45);

@@ -1,25 +1,23 @@
 import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
-import {advanceCloud} from './cloud-gravity.js';
-import {projectileClouds,filterCloudTargets,canRetireCloud,retirementTargets,retirementGravityBound} from './projectile-clouds.js';
-import {sweptNearShip} from './projectile-broadphase.js';
+import {advanceProjectiles} from './projectile-step.js';
+import {projectileIndex} from './projectile-index.js';
 import {displayProjectiles} from './projectile-display.js';
 import {WHITE_CAT_CENTER_OF_MASS} from './ship-mass.js';
 import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
 import {advanceBattery,cycleGun,railgunStatus} from './railgun.js';
 import {observeRailgunAlerts} from './railgun-alerts.js';
 import {SHOT_VERSION} from './shot-seed.js';
-import {RAILGUN_SPEED,FRAGMENT_ANGLE,shotPattern,DEFAULT_DISPERSION,FRAGMENT_COUNTS,MAX_ACTIVE_PROJECTILES,projectileLoad} from './ballistics.js';
-import {sphereInterval,firstHullHit,toLocal,toWorld} from './damage-geometry.js';
-import {MISSILE_BURN_SECONDS,missileAcceleration,missileHitTime} from './missiles.js';
+import {RAILGUN_SPEED,FRAGMENT_ANGLE,shotPattern,DEFAULT_DISPERSION,FRAGMENT_COUNTS,MAX_ACTIVE_PROJECTILES} from './ballistics.js';
+import {toWorld} from './damage-geometry.js';
 import {initializeSensors} from './sensor-suite.js';
 import {initializeSystems,updateSystems} from './ship-systems.js';
 import {advanceFusion} from './damage-geometry.js';
 import {aiObservation,explainAI} from './ai-observation.js';
 import {createCrew,updateCrew,MAX_FUSION_ACCELERATION} from './crew.js';
 import {muzzlePosition} from './ship-geometry.js';
-import {applyEMP,initializeCombat,launchMissile,splitRound,penetrate,destroy,blast,WEAPONS} from './combat.js';
+import {applyEMP,initializeCombat,launchMissile,splitRound,destroy} from './combat.js';
 import {createEnvironment} from './astronomy.js';
 import {initializeFlight,controlFlight,aiCommand,predictedIntercept,add,sub,scale,dot,len,unit} from './flight.js';
 import {recordHistory,updateSensors,recordProjectiles,observedProjectiles,signalArrived} from './sensors.js';
@@ -102,21 +100,6 @@ function fire(g,s,c,dt){
  else g.projectiles.push(round);
  cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
 }
-// Close-range game ability. Resolve at the first overlap in the current
-// frame, in the same event order as other interceptions.
-const DEFENSE_RADIUS=1000,SLOW_LIMIT=2000;
-function queueDefense(g,old,starts,hits){
- for(const defender of g.ships){
-  if(defender.model!=='Lonestar'||defender.hull<=0||defender.destroyed)continue;
-  for(const p of g.projectiles){
-   if((g.heist&&p.owner!=='player')||p.owner===defender.id||p.kind==='round'||p.kind==='fragment'||p.kind==='missile-debris')continue;
-   if(p.kind!=='missile'&&len(sub(p.velocity,defender.velocity))>SLOW_LIMIT)continue;
-   const start=sub(starts.get(p.id),old[defender.id]),end=sub(p.position,defender.position);
-   const overlap=sphereInterval(start,end,[0,0,0],DEFENSE_RADIUS);
-   if(overlap)hits.push({t:overlap[0],defender,missile:p});
-  }
- }
-}
 function tick(g,dt,inputs){
  const player=g.heist?heistInput(g,inputs.player??{},dt):g.school?schoolInput(g,inputs.player??{}):inputs.player;
  const leadVelocity=g.school&&[...g.ships[0].velocity];
@@ -173,7 +156,7 @@ function tick(g,dt,inputs){
    // Test the actual mount after traversing to this frame's solution.
    const aligned=(c.closePass||c.returnFire)&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
    if(c.fire||aligned){
-    const projectileCount=projectileLoad(g.projectiles);
+    const projectileCount=projectileIndex(g.projectiles).load;
     // Distant salvos must leave space for a full five-shot player burst.
     const reserved=c.returnFire&&projectileCount+6*FRAGMENT_COUNTS.fine>MAX_ACTIVE_PROJECTILES;
     if(!reserved&&railgunStatus(s,{active,projectileCount}).ready){
@@ -195,8 +178,9 @@ function tick(g,dt,inputs){
  if(g.projectiles.length)advanceProjectiles(g,dt,old,gravityContext,gravityStart,gravityEnd);
  g.weaponSignals=(g.weaponSignals||[]).filter(p=>g.time-p.time<180);
  for(const effect of g.effects)if(effect.type==='impact'&&effect.localPosition){const ship=g.ships.find(s=>s.id===effect.target);if(ship){effect.position=toWorld(ship,effect.localPosition);effect.forward=[...ship.forward];effect.up=[...ship.up];}}else if(effect.velocity)effect.position=effect.emissionPosition?add(effect.emissionPosition,scale(effect.velocity,Math.max(0,g.time-effect.time))):add(effect.position,scale(effect.velocity,dt));
- g.shotSpecs??={};for(const p of g.projectiles)if(p.kind==='round'&&p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
- const activeShots=new Set(g.projectiles.map(p=>p.shotId));for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
+ const index=projectileIndex(g.projectiles);
+ g.shotSpecs??={};for(const p of index.rounds)if(p.seed!==undefined&&!g.shotSpecs[p.shotId])g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'round',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:p.fragmentCount,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time:g.time,position:[...p.position],velocity:[...p.velocity],baseId:p.id};
+ const activeShots=index.groups;for(const id of Object.keys(g.shotSpecs||{}))if(!activeShots.has(Number(id)))delete g.shotSpecs[id];for(const id of Object.keys(g.cloudErrors||{}))if(!activeShots.has(Number(id)))delete g.cloudErrors[id];recordProjectiles(g);g.effects=g.effects.filter(e=>g.time-e.time<e.duration);
  recordHistory(g);
  if(!g.heist||g.time+1e-9>=(g.heist.sampleAt??0)){
   updateSensors(g,g.heist?.sampleAt?g.time-g.heist.lastSample:dt);
@@ -210,92 +194,6 @@ function tick(g,dt,inputs){
  g.events=g.events.slice(-30);
 }
 
-// A round travels 133 m per tick. Sweep to the fuse instant as a solid slug,
-// then sweep the shards for the remaining fraction of the same tick. Keep
-// ship controls, battery cycling and sensor updates on their normal cadence.
-function advanceProjectiles(g,dt,old,gravityContext,gravityStart,gravityEnd){
- const breaks=[];
- for(const p of g.projectiles){
-  if(p.kind!=='round')continue;
-  const at=p.delay-p.age;
-  if(at>1e-9&&at<dt-1e-9)breaks.push(at);
- }
- if(!breaks.length)return projectileStep(g,dt,old,gravityStart,gravityEnd);
- const endTime=g.time,endPositions=g.ships.map(s=>s.position);
- let from=old,elapsed=0;
- for(const at of breaks.sort((a,b)=>a-b)){
-  if(at-elapsed<=1e-9)continue;
-  const to={},gravityAt=prepareGravity(gravityContext,at);
-  g.ships.forEach((s,i)=>{
-   s.position=to[s.id]=add(old[s.id],scale(sub(endPositions[i],old[s.id]),at/dt));
-  });
-  g.time=endTime-dt+at;
-  projectileStep(g,at-elapsed,from,gravityStart,gravityAt);
-  elapsed=at;from=to;gravityStart=gravityAt;
- }
- g.time=endTime;
- g.ships.forEach((s,i)=>{s.position=endPositions[i];});
- projectileStep(g,dt-elapsed,from,gravityStart,gravityEnd);
-}
-function projectileStep(g,dt,old,gravityStart,gravityEnd){
- const kept=[];const projectileStarts=new Map(g.projectiles.map(p=>[p.id,p.position]));
- const shared=new Set();
- if(g.optimizations!==false){g.cloudErrors??={};const beforeClouds=projectileClouds(g.projectiles,undefined,false),targets=[...g.ships.filter(s=>s.hull>0),...g.projectiles.filter(p=>p.kind==='missile')];for(const c of beforeClouds.groups.values())if(advanceCloud(c,dt,g.environment.mu,gravityStart,gravityEnd,targets,g.cloudErrors)){shared.add(c.id);g.sharedGravityFragments=(g.sharedGravityFragments||0)+c.shards.length;}}
- for(const p of g.projectiles){
-  if(shared.has(p.shotId??('p'+p.id)))continue;
-  const proper=p.kind==='missile'?missileAcceleration(g,p,dt,gravity(p.position,g.environment.mu,gravityStart)):undefined;
-  const next=orbitalStep(p.position,p.velocity,dt,g.environment.mu,proper,gravityStart,0,gravityEnd);p.position=next.position;p.velocity=next.velocity;p.age+=dt;
- }
- const cloudData=g.optimizations===false?null:projectileClouds(g.projectiles,projectileStarts);
- const removed=new Set(),shipHitTimes=new Map(),liveMissiles=g.projectiles.filter(p=>p.kind==='missile');
- if(cloudData)filterCloudTargets(cloudData,g.ships,old,liveMissiles,projectileStarts);
- // An empty candidate list rules out every ship this interval. Only
- // ungrouped projectiles and the reference simulation scan the fleet.
- const shipsFor=p=>cloudData?.byId.get(p.id)?.ships??g.ships;
- if(liveMissiles.length)for(const p of g.projectiles){let earliest=Infinity;for(const ship of shipsFor(p)){if(ship.id===p.owner||ship.hull<=0)continue;if(!sweptNearShip(projectileStarts.get(p.id),p.position,old[ship.id],ship.position,ship.radius))continue;const h=firstHullHit(toLocal(ship,sub(projectileStarts.get(p.id),old[ship.id])),toLocal(ship,sub(p.position,ship.position)));if(h)earliest=Math.min(earliest,h.interval[0]);}shipHitTimes.set(p.id,earliest);}
- const hits=[];for(const round of g.projectiles){if(round.kind!=='round'&&round.kind!=='fragment')continue;for(const missile of cloudData?.byId.get(round.id)?.missiles??liveMissiles){const t=missileHitTime(projectileStarts.get(round.id)||round.position,round.position,projectileStarts.get(missile.id)||missile.position,missile.position,missile.radius,missile.forward);if(t!==null&&t<shipHitTimes.get(missile.id)&&t<shipHitTimes.get(round.id))hits.push({t,round,missile});}}
- queueDefense(g,old,projectileStarts,hits);
- hits.sort((a,b)=>a.t-b.t);
- for(const {round,missile,t,defender} of hits){
-  if(removed.has(missile.id)||missile.kind==='missile-debris')continue;
-  if(defender){
-   if(defender.hull<=0)continue;
-  }else{
-   if(removed.has(round.id)||missile.kind!=='missile')continue;
-   removed.add(round.id);
-  }
-  const start=projectileStarts.get(missile.id);
-  missile.position=add(start,scale(sub(missile.position,start),t));
-  if(defender){
-   defender.intercepts=(defender.intercepts||0)+1;defender.lastIntercept=g.time;
-   g.effects.push({id:g.nextId++,type:'point-defense',owner:defender.id,time:g.time,duration:.32,
-    position:[...missile.position],emissionPosition:[...missile.position],velocity:[...defender.velocity],radius:18});
-   if(missile.kind!=='missile'){removed.add(missile.id);continue;}
-  }
-  g.events.push({time:g.time,type:'missile-intercepted',owner:defender?.id??round.owner,position:[...missile.position]});
-  if(g.school&&missile.id===g.school.drillId&&round?.owner==='player')g.school.interceptions++;
-  const champ=g.heist&&missile.payload==='emp'&&missile.owner!=='player';
-  if(missile.payload==='conventional'||champ){
-   removed.add(missile.id);
-   blast(g,missile.position,missile.payload,missile.owner);
-  }else{
-   missile.kind='missile-debris';missile.burning=false;missile.lock=false;missile.burnRemaining=0;missile.guidance='disabled';
-  }
- }
- for(const p of g.projectiles){if(removed.has(p.id))continue;const before=projectileStarts.get(p.id)||p.position;
-  let hit=false;
-  for(const target of shipsFor(p)){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0)continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
-  if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
-  const missile=p.kind==='missile'||p.kind==='missile-debris';
-  if(missile?p.age>=MISSILE_BURN_SECONDS-1e-9:p.age>(p.lifetime||35))continue;
-  if(p.kind==='round'&&p.age+1e-9>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
- }
- if(cloudData&&g.time>=(g.nextRetirementCheck||0)){
-  g.nextRetirementCheck=g.time+.25;const targets=retirementTargets(g),bound=retirementGravityBound(g,gravityEnd,cloudData.groups);
-  for(const c of cloudData.groups.values())if(canRetireCloud(c,targets,bound)){for(const p of c.shards)removed.add(p.id);g.retiredFragments=(g.retiredFragments||0)+c.shards.length;}
- }
- g.projectiles=kept.filter(p=>!removed.has(p.id));
-}
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
 export function snapshot(g,viewer='player'){
  const own=g.ships.find(s=>s.id===viewer)||g.ships[0],tr=g.tracks[own.id];
@@ -311,11 +209,12 @@ export function snapshot(g,viewer='player'){
  };
  const contact=asContact(tr),contacts=g.rivals?Object.values(g.rivals[own.id]).map(asContact):g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):[contact];
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
- const projectiles=observedProjectiles(g,own);
+ const projectiles=observedProjectiles(g,own,true);
+ const visible=displayProjectiles(projectiles);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});
  const incoming=sensors?projectiles.filter(p=>p.owner!==own.id).map(p=>{const r=sub(p.position,own.position),v=sub(p.velocity,own.velocity),eta=Math.max(0,-dot(r,v)/(dot(v,v)||1));return {id:p.id,shotId:p.shotId,eta,closestApproach:len(add(r,scale(v,eta))),predicted:true};}):[];
  const shotFlights={};
- for(const p of displayProjectiles(projectiles)){
+ for(const p of visible){
   const spec=g.shotSpecs?.[p.shotId];if(!['round','fragment'].includes(p.kind)||!spec)continue;
   if(p.owner!==own.id&&(!sensors||!own.railgunAlerts?.some(a=>a.id===p.shotId)))continue;
   const key=String(p.shotId);shotFlights[key]??={spec,indices:[]};shotFlights[key].indices.push(p.fragmentIndex??0);
@@ -325,14 +224,14 @@ export function snapshot(g,viewer='player'){
   let checkpoint=checkpoints[id];if(checkpoint?.generation!==flight.spec.time)checkpoint=null;
   if(!checkpoint&&g.time-flight.spec.time<2)checkpoint=checkpoints[id]={generation:flight.spec.time,time:flight.spec.time,shards:[]};
   if(!checkpoint||Math.floor(g.time/2)!==Math.floor(checkpoint.time/2)||checkpoint.shards.length>0&&flight.indices.some(i=>!checkpoint.shards.some(v=>v[0]===i))){
-   checkpoint=checkpoints[id]={generation:flight.spec.time,time:g.time,shards:displayProjectiles(projectiles).filter(p=>String(p.shotId)===id).map(p=>[p.fragmentIndex??0,...p.position,...p.velocity])};
+   checkpoint=checkpoints[id]={generation:flight.spec.time,time:g.time,shards:visible.filter(p=>String(p.shotId)===id).map(p=>[p.fragmentIndex??0,...p.position,...p.velocity])};
   }
   flight.checkpoint=checkpoint;
  }
  for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
  const knownDestroyed=g.rivals?contacts.every(t=>t.destroyed):tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,...(p.kind==='missile'&&p.owner===own.id?{targetId:p.targetId}:{}),forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:visible.map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,...(p.kind==='missile'&&p.owner===own.id?{targetId:p.targetId}:{}),forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 
