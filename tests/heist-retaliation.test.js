@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,step,snapshot} from '../src/sim.js';
 import {initializeFlight,add,sub,scale} from '../src/flight.js';
-import {playerShot} from '../src/ballistics.js';
+import {playerShot,footprintDiameter} from '../src/ballistics.js';
 import {hunterCommand} from '../src/heist.js';
 
 function encounter(range,offsets){
@@ -21,6 +21,29 @@ function encounter(range,offsets){
  return {g,player,ships,attack};
 }
 
+test('unprovoked pursuers track outside 200 km and fire fine rounds on entry',()=>{
+ const {g,player,ships:[s]}=encounter(201000,[]);
+ s.velocity=add(player.velocity,scale(player.forward,-1000));
+ step(g,.5,{player:{proceed:'intro'}});
+ assert.ok(s.orders.aimDirection);
+ assert.equal(s.orders.closePass,false);
+ assert.equal(g.projectiles.length,0);
+ for(let i=0;i<120&&!s.shotsFired;i++)step(g,1/60);
+ const round=g.projectiles[0];
+ const distance=Math.hypot(...sub(s.position,player.position));
+ assert.ok(distance<=200000&&distance>=199500,'opened fire at '+distance+' m');
+ assert.equal(round.owner,s.id);
+ assert.equal(round.kind,'round');
+ assert.equal(round.size,'fine');
+ assert.ok(Math.abs(footprintDiameter(s.orders.aimRange,round)-500)<1e-6);
+ assert.ok(!player.shotsFired&&!s.pursuit.attack);
+ assert.equal(s.shotsFired,1);
+ for(let i=0;i<7;i++)step(g,1);
+ assert.equal(s.shotsFired,1);
+ step(g,1);step(g,.1);
+ assert.equal(s.shotsFired,2);
+});
+
 test('shooting a distant hunter brings real return fire from it and its two closest allies',t=>{
  t.mock.method(Math,'random',()=>.5);
  const {g,ships,attack}=encounter(1500000,[1200,850,950]);
@@ -35,16 +58,16 @@ test('shooting a distant hunter brings real return fire from it and its two clos
  assert.ok(snapshot(g).railgunStatus.ready);
 });
 
-test('a dense group sends at most the eight nearest armed allies, even inside 110 km',t=>{
+test('outside 200 km a dense group sends at most the eight nearest armed allies',t=>{
  t.mock.method(Math,'random',()=>.5);
- const {g,ships,attack}=encounter(70000,[12,4,1,6,8,3,7,2,9,5,10]);
+ const {g,ships,attack}=encounter(240000,[12,4,1,6,8,3,7,2,9,5,10]);
  ships[3].weapons=0;
  step(g,1/60,{player:attack});
  step(g,.8);
  const expected=ships.filter((_,i)=>![1,3,11].includes(i));
  // A random dodge can put a turret against its end stop. Check the
  // engagement order immediately, independent of its physical slew time.
- assert.deepEqual(ships.filter(s=>s.orders.closePass).map(s=>s.id),expected.map(s=>s.id));
+ assert.deepEqual(ships.filter(s=>s.pursuit.attack).map(s=>s.id),expected.map(s=>s.id));
  for(let i=0;i<6&&ships.filter(s=>s.shotsFired).length<9;i++)step(g,1);
  assert.deepEqual(ships.filter(s=>s.shotsFired).map(s=>s.id),expected.map(s=>s.id));
  assert.ok(ships[1].pursuit.dodge,'other hunters still evade');

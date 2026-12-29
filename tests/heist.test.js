@@ -298,9 +298,9 @@ test('a pursuer leads an accelerating crossing target before getting in firing r
  assert.ok(orders.pitch>.3);
  assert.ok(!orders.fire&&!orders.launch);
  const tr=g.tracks[s.id];
- tr.position=add(s.position,[13000,0,0]);
+ tr.position=add(s.position,[200001,0,0]);
  assert.equal(hunterCommand(g,s).closePass,false);
- tr.position=add(s.position,[11000,0,0]);
+ tr.position=add(s.position,[200000,0,0]);
  const pass=hunterCommand(g,s);
  assert.equal(pass.closePass,true);
  assert.equal(pass.shot.size,'fine');
@@ -336,7 +336,7 @@ test('a hunter leads a sustained lateral burn even while evading fire',()=>{
 test('chase uses the track at the current tick without changing the stored observation',()=>{
  const g=setup(),s=g.ships[5],tr=g.tracks[s.id];
  g.heist.phase='chase';g.heist.lastSample=5;g.time=5.08;
- const position=add(s.position,[12500,0,0]);
+ const position=add(s.position,[200500,0,0]);
  Object.assign(tr,{position,velocity:[-10000,0,0],acceleration:[50,0,0],time:4.99});
  s.velocity=[0,0,0];
  assert.equal(hunterCommand(g,s,5).closePass,false);
@@ -345,7 +345,7 @@ test('chase uses the track at the current tick without changing the stored obser
  assert.equal(tr.velocity[0],-10000);
 });
 
-test('Act 1 hunters respond to player fire across the fleet, including untargeted ships',()=>{
+test('Act 1 hunters fire independently of alerts and only dodge hostile fire within reach',()=>{
  const g=setup(),[p,...fleet]=g.ships;
  g.heist.phase='chase';
  const group=fleet.slice(3,7);
@@ -353,16 +353,18 @@ test('Act 1 hunters respond to player fire across the fleet, including untargete
   s.position=add(p.position,scale(p.forward,[40000,80000,200000,320000][i]));
   s.velocity=[...p.velocity];
   const initial=hunterCommand(g,s);
-  assert.ok(!initial.closePass&&!initial.evading);
+  assert.equal(!!initial.closePass,i<3);
+  assert.ok(!initial.evading);
   s.railgunAlerts=[{owner:group[1].id,id:1,position:p.position,firedAt:0}];
   const friendly=hunterCommand(g,s);
-  assert.ok(!friendly.closePass&&!friendly.evading);
+  assert.equal(!!friendly.closePass,i<3);
+  assert.ok(!friendly.evading);
  }
  g.time=.1;
  for(const [i,s] of group.entries()){
   s.railgunAlerts.push({owner:'player',id:2,position:p.position,firedAt:0,arrivalAt:5});
   const orders=hunterCommand(g,s);
-  assert.equal(!!orders.closePass,i<2);
+  assert.equal(!!orders.closePass,i<3);
   assert.equal(orders.evading,i<3);
   assert.ok(orders.throttle<=4/12);
   assert.ok(!orders.launch);

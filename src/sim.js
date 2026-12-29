@@ -94,7 +94,7 @@ function fire(g,s,c,dt){
  const flightTime=c.aimRange>0?c.aimRange/RAILGUN_SPEED:predictedIntercept(s,g.tracks[s.id]).time||0;
  const lifetime=Math.max(35,flightTime*1.1+5);
  const pulse={id:shotId,owner:s.id,time:g.time,mount,position:[...origin],lifetime};
- if(g.heist?.phase==='chase'&&s.id==='player')pulse.targeted=alertHunters(g,c.targetId,s.gunDirection);
+ if(g.heist?.phase==='chase'&&s.id==='player')alertHunters(g,c.targetId,s.gunDirection);
  g.weaponSignals??=[];g.weaponSignals.push(pulse);
  const settings=c.shot||shotPattern(flightTime*RAILGUN_SPEED||10000,DEFAULT_DISPERSION),size=['fine','medium','large'].includes(settings.size)?settings.size:'medium',aim=s.gunDirection;
  const round={id:g.nextId++,kind:'round',lifetime,shotId,launchVelocity:[...s.velocity],damage:{fine:35,medium:45,large:65}[size],owner:s.id,position:[...origin],velocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),seed:(Math.random()*4294967296)>>>0,firedAt:g.time-dt,origin,initialVelocity:add(s.velocity,scale(aim,PROJECTILE_SPEED)),age:0,dispersion:FRAGMENT_ANGLE,delay:Math.max(0,Math.min(lifetime,Number(settings.delay)||0)),size,fragmentCount:FRAGMENT_COUNTS[size],radius:0};

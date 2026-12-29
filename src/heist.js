@@ -12,7 +12,8 @@ import {createEnvironment} from './astronomy.js';
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
 // Crew tolerances govern sustained flight. The drive still has its full burst range.
 const pilotLimit=5.5,pursuitLimit=4;
-const pursuitCount=36,cleanShot=12000,returnRange=110000,perimeter=6e6,minimumChase=300;
+const pursuitCount=36,perimeter=6e6,minimumChase=300;
+const chaseFireRange=200000,chaseAimRange=300000,interceptRange=12000,fightFireRange=110000;
 const interceptors=['Sweaty','Black-Cat','Tuf-Voyaging','Fast-Burn-Liner'];
 const models=['Tuf-Voyaging','Fast-Burn-Liner','Black-Cat'];
 const outerArc=[
@@ -197,7 +198,7 @@ export function aftEscape(track,random=Math.random){
  return unit(sub(rotate(scale(right,-1),track.forward,angle),scale(track.forward,1.35)));
 }
 // Solve |r + vt + at²/2| = reach + thrust*t²/2. Pursuit aims at the
-// crossing itself. The escape forecast also includes the firing envelope.
+// crossing itself. The escape forecast allows a close intercept.
 function crossingEquation(r,v,a,thrust,reach){
  return [dot(r,r)-reach**2,2*dot(r,v),dot(v,v)+dot(r,a)-reach*thrust,
   dot(v,a),(dot(a,a)-thrust*thrust)/4];
@@ -265,9 +266,6 @@ function chaseOrders(g,s,tr,state,course){
   // reaches this ship, irrespective of which hunter White Cat aimed at.
   const flash=alerts.at(-1),age=g.time-flash.firedAt;
   const pulse=g.weaponSignals?.find(p=>p.id===flash.id);
-  // Unassigned fire still alerts nearby ships. A directed attack has
-  // its own response group, but every threatened ship can still dodge.
-  if(!pulse?.targeted)state.engaged=true;
   const lifetime=pulse?.lifetime??35;
   const r=sub(sub(s.position,flash.position),scale(s.velocity,age)),v=sub(s.velocity,tr.velocity);
   const eta=futureRoots([dot(r,r),2*dot(r,v),dot(v,v)-RAILGUN_SPEED**2]).find(t=>t>=age&&t<=lifetime);
@@ -292,8 +290,8 @@ export function hunterCommand(g,s,now=g.time){
  if(chase){
   const orders=chaseOrders(g,s,tr,state,course);
   const retaliating=state.attack&&signalArrived(g.time,s.position,state.attack);
-  if(!tr.firm||(!retaliating&&range>180000))return orders;
-  const closePass=range<(retaliating||state.engaged?returnRange:cleanShot);
+  if(!tr.firm||(!retaliating&&range>chaseAimRange))return orders;
+  const closePass=range<=chaseFireRange+1e-6; // Allow vector roundoff at exactly 200 km.
   const distant=retaliating&&!closePass;
   // Reserve at most one distant fine round per responder. Each one counts
   // as 1,536 future shards and can be in flight for several minutes.
@@ -301,9 +299,10 @@ export function hunterCommand(g,s,now=g.time){
   // A distant target may outrun the gun under continuous acceleration.
   // Try a coasting prediction before waiting for another firing solution.
   let aim=predictedIntercept(s,tr);
-  if(!aim.reachable&&retaliating)aim=predictedIntercept(s,{...tr,acceleration:orbitalGravity(tr.position,g.environment.mu)});
+  if(!aim.reachable&&(closePass||retaliating))aim=predictedIntercept(s,{...tr,acceleration:orbitalGravity(tr.position,g.environment.mu)});
   if(!aim.reachable)return orders;
-  const diameter=distant?Math.min(500,.0096*aim.distance):.0096*aim.distance;
+  // Keep the fine fragments dense enough to hit exposed equipment.
+  const diameter=Math.min(500,.0096*aim.distance);
   return {...orders,aimDirection:aim.direction,aimRange:aim.distance,closePass,
    returnFire:!!distant,shot:{size:'fine',...shotPattern(aim.distance,diameter)}};
  }
@@ -322,7 +321,7 @@ export function hunterCommand(g,s,now=g.time){
   }
  }else{
   Object.assign(c,steer(s,course,pursuitLimit/12,false));
-  c.fire=c.fire&&range<(ambush?Infinity:returnRange)&&g.time>=(s.nextVolley??0);
+  c.fire=c.fire&&range<(ambush?Infinity:fightFireRange)&&g.time>=(s.nextVolley??0);
   if(c.fire)s.nextVolley=g.time+(ambush?9:18);
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&h.nextSalvo!=null&&g.time+1e-8>=h.nextSalvo&&(h.openingSalvo||range<500000)){
@@ -384,14 +383,15 @@ export function heistInput(g,input,dt){
  return input;
 }
 // A hunter can move up to 1/2 b t² from its inertial track in any
-// direction. Expand that sphere by its firing range and solve for contact
+// direction. Use a close intercept for escape, independently of when guns
+// open fire. Expand that sphere by the intercept distance and solve for contact
 // with White Cat's sustained burn, assuming common local gravity.
 export function canIntercept(player,hunter){
  if(hunter.destroyed||hunter.weapons<=0)return false;
  const r=sub(player.position,hunter.position),v=sub(player.velocity,hunter.velocity);
- if(len(r)<=cleanShot)return true;
+ if(len(r)<=interceptRange)return true;
  const a=scale(player.forward,Math.min(pilotLimit*G,player.engineThrust??0));
- const coefficients=crossingEquation(r,v,a,availableThrust(hunter),cleanShot);
+ const coefficients=crossingEquation(r,v,a,availableThrust(hunter),interceptRange);
  if(coefficients.at(-1)<0)return true;
  return futureRoots(coefficients).length>0;
 }
