@@ -115,6 +115,10 @@ The uncertainty HUD draws a dashed radius around blind estimates. Reactor health
 
 Networking protocol v2 chunks messages into small ordered pieces with bounded assembly, timeout, cleanup and backpressure. Old offers are incompatible. Regression tests cover a 900 KB payload; the old 256 KB limit was exceeded during heavy fragment battles and could silently stop snapshots.
 
+To profile Sedna Heist Act 1, run `node scripts/profile-sedna.js chase` for 300 m dispersion, then `node scripts/profile-sedna.js wide` for early breakup at a diameter of 20% of shot range. Both use seeded random targets, 5.5 g, fine fragments, normal cooling and real enemy responses. The script measures one 60 Hz step, one sensor snapshot and one structured clone per update. Rendering is excluded.
+
+Run `node scripts/profile-sedna.js capacity` to stress the limit separately. This benchmark alone clears the gun’s heat and cooldown, chooses random targets in the firing arc, fills the queue and triggers batched breakups. The budget counts future fragments. The active column counts actual objects. Inspect the per-tick JSON and V8 CPU profiles in `.work/sedna-load/`. The one-tick breakup samples are stored separately from the following steady-state samples.
+
 Run the reproducible CPU workload with `node scripts/profile-sim.js`. One Windows run with 1,920 peak projectiles measured 3.44 ms mean, 7.00 ms p95 and 29.38 ms maximum per simulation step including snapshot serialization every third step. These are CPU measurements, not GPU frame-rate results. Peak snapshot size was about 523 KB, so heavy battles can consume substantial network bandwidth. Static asset tests resolve the app beneath a GitHub Pages-style repository subpath.
 
 
