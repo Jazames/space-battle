@@ -21,7 +21,7 @@ export function footprintDiameter(range,shot){
 }
 
 export const FRAGMENT_COUNTS=Object.freeze({fine:1536,medium:512,large:30});
-export const MAX_ACTIVE_PROJECTILES=32768;
+export const MAX_ACTIVE_PROJECTILES=327_680;
 
 // Reserve delayed rounds at their eventual shard count, so a long fuse cannot
 // queue unbounded fragmentation behind the live-projectile budget.

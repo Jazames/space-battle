@@ -1,4 +1,4 @@
-import {playerShot,footprintDiameter,maximumDiameter,FRAGMENT_ANGLE,RAILGUN_SPEED} from '../src/ballistics.js';
+import {MAX_ACTIVE_PROJECTILES,FRAGMENT_COUNTS,projectileLoad,playerShot,footprintDiameter,maximumDiameter,FRAGMENT_ANGLE,RAILGUN_SPEED} from '../src/ballistics.js';
 import {railgunStatus} from '../src/railgun.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,9 +37,21 @@ test('healthy hardware reports the actual overheat, power and crew firing blocke
  assert.equal(snapshot({ ...createGame(),ships:[ship,createGame().ships[1]] }).railgunStatus.reason,'gunner');
 });
 
-test('dense fragmentation retains enough capacity for successive volleys',()=>{const s=createGame().ships[0];assert.equal(railgunStatus(s,{projectileCount:1920}).ready,true);assert.equal(railgunStatus(s,{projectileCount:9000}).ready,true);assert.equal(railgunStatus(s,{projectileCount:32000}).ready,true);assert.equal(railgunStatus(s,{projectileCount:32768}).reason,'capacity');});
+test('railgun admits fire through the old limit and stops at the new reserved budget',()=>{
+ const ship=createGame().ships[0];
+ assert.equal(MAX_ACTIVE_PROJECTILES,327680);
+ for(const projectileCount of [1920,9000,32768,MAX_ACTIVE_PROJECTILES-1]){
+  assert.equal(railgunStatus(ship,{projectileCount}).ready,true);
+ }
+ assert.equal(railgunStatus(ship,{projectileCount:MAX_ACTIVE_PROJECTILES}).reason,'capacity');
+ const rounds=Array.from({length:Math.ceil(MAX_ACTIVE_PROJECTILES/FRAGMENT_COUNTS.fine)},
+  ()=>({kind:'round',fragmentCount:FRAGMENT_COUNTS.fine}));
+ assert.equal(railgunStatus(ship,{projectileCount:projectileLoad(rounds)}).reason,'capacity');
+ rounds.pop();
+ assert.equal(railgunStatus(ship,{projectileCount:projectileLoad(rounds)}).ready,true);
+});
 
-test('delayed rounds reserve their full fragment load',async()=>{const {projectileLoad}=await import('../src/ballistics.js');assert.equal(projectileLoad([{kind:'round',fragmentCount:1536},{kind:'round',fragmentCount:512},{kind:'fragment'},{kind:'missile'}]),2050);});
+test('delayed rounds reserve their full fragment load',()=>{assert.equal(projectileLoad([{kind:'round',fragmentCount:1536},{kind:'round',fragmentCount:512},{kind:'fragment'},{kind:'missile'}]),2050);});
 
 test('dispersion varies breakup time at one cone angle across ranges',()=>{
  for(const range of [10000,500000,3247260,6000000]){
