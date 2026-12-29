@@ -13,6 +13,7 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
  }
  function open(){if(!dialog.open)dialog.showModal();}
  function tab(isHost){
+  $('fallback').hidden=!isHost;
   $('guestPanel').hidden=isHost;$('hostPanel').hidden=!isHost;
   $('hostTab').setAttribute('aria-pressed',String(isHost));
   $('guestTab').setAttribute('aria-pressed',String(!isHost));
@@ -28,7 +29,8 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
   if(saved)$('savedMatch').textContent=(saved.role==='host'?'Host':'Guest')+' · '+shipModel(saved.model).name+
    (saved.game?' · '+Math.floor(saved.game.time)+' s':'')+' saved';
   $('host').textContent=host?'Fresh invite':'Create invite code';
-  $('host').disabled=busy||waiting||!!host&&(host.locked?host.ready:host.links.size>=seats.length);
+  const connected=host?.roster.filter(p=>host.links.get(p.id)?.state==='connected').length;
+  $('privateInvite').disabled=$('host').disabled=!!(busy||waiting||host&&connected===(host.locked?host.roster.length:seats.length));
   $('copy').disabled=!$('outgoing').value;
   $('copyReturn').disabled=!$('returnCode').value;
   $('join').disabled=busy||guest?.ready===true;
@@ -73,36 +75,39 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
    catch{$(field).focus();$(field).select();status('Code selected. Copy it with Ctrl+C or ⌘C.');}
   };
  }
- function hostState(state,detail){
+ function hostState(state,detail,id,pilot){
+  if(pilot===waiting&&state!=='connecting'){
+   if(state==='connected')$('incoming').value='';
+   clearTimeout(timeout);waiting=false;
+  }
   if(state==='connected'){
-   if(waiting)$('incoming').value='';
-   clearTimeout(timeout);waiting=false;
    remember();
-   status(host.ready?'Connected. Start when all invited pilots have joined.':'Connected. Waiting for the other pilots to rejoin.');
+   status(host.ready?(host.locked?'Connected. Resume the match when ready.':'Connected. Start when all invited pilots have joined.'):'Connected. Waiting for the other pilots to rejoin.');
   }else if(['closed','disconnected','error'].includes(state)){
-   clearTimeout(timeout);waiting=false;
    if(playing){playing=false;interrupt();open();}
    status((detail||'Link interrupted.')+' Create a fresh invite for disconnected pilots.',true);
   }
   refresh();
  }
- async function invite(record){
+ async function invite(record,single=false){
   if(!host)host=new HostRoom({room:record?.room,model:record?.model??$('networkShip').value,
    roster:record?.roster??[],locked:!!record?.game,onState:hostState,onMessage:receiveInput});
   tab(true);refresh();
-  status('Creating a shared invite…');
+  status('Creating your invite…');
   $('outgoing').value='';
-  $('outgoing').value=await host.offer();
-  status(host.locked?'Send this new invite to the original pilots who need to reconnect.':
+  $('outgoing').value=await host.offer({single});
+  if(single)dialog.querySelector('details').open=false;
+  status(single?'Single-guest invite ready. Send it to one pilot only.':host.locked?'Send this new invite to the original pilots who need to reconnect.':
    'Invite ready. Send the same code to up to three guests.');
  }
  action('host',()=>invite());
+ action('privateInvite',()=>invite(null,true));
  action('accept',async()=>{
   status('Connecting to the pilot…');
-  waiting=true;
+  waiting=readCode($('incoming').value,'return').pilot;
   try{await host.accept($('incoming').value);}catch(e){waiting=false;throw e;}
   if(waiting)timeout=setTimeout(()=>{
-   waiting=false;status('No handshake yet. Check the other tab or send a fresh invite.',true);refresh();
+   host.cancelAttempt(waiting);waiting=false;status('No handshake yet. Check the other tab or send a fresh invite.',true);refresh();
   },30000);
  });
  action('startMatch',()=>{
@@ -135,6 +140,7 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
   $('networkShip').value=guest.model;
   guest.onState=guestState;
   guest.onMessage=message=>{
+   if(!guest.ready)return;
    if(!playing&&message?.type==='snapshot-wire'){
     playing=true;startGuest();dialog.close();status('Match in progress.');refresh();
    }

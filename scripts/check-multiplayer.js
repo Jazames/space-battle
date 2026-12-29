@@ -75,11 +75,17 @@ try{
  assert.equal(resumed[2][4],11);
  await a.reload();await a.click('[data-multi]');await a.click('#recover');
  await h.waitForSelector('#networkDialog[open]');
- const rejoin=await code(h,'#host','#outgoing');
+ await h.click('#networkDialog summary');
+ const rejoin=await code(h,'#privateInvite','#outgoing');
+ assert.equal(JSON.parse(rejoin).signals.length,1);
  await accept(h,await reply(a,rejoin));
  await start(h);
  assert.equal((await state(a))[1],original[1][1]);
- console.log('Guest reload retained the original ship.');
+ console.log('Single-guest invite retained the original ship.');
+ await a.click('#more summary');await a.click('#networkButton');await a.click('#disconnect');
+ await a.waitForSelector('[data-multi]');
+ await a.waitForFunction(()=>!document.cookie.includes('white_cat_match='));
+ console.log('Disconnect cleared local recovery.');
  assert.deepEqual(errors,[]);
 } catch(e){
  for(const p of pages)console.error(await p.evaluate(()=>[document.querySelector('#networkState')?.textContent,document.querySelector('#roster')?.textContent,window.spaceBattle?.snapshot?.time]));

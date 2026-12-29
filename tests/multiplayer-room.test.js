@@ -74,3 +74,26 @@ test('guest closes all unused candidates after handshake and ignores their messa
  for(const [i,l] of links.entries())l.onMessage(i);
  assert.deepEqual(messages,[2]);
 });
+
+test('single-guest fallback includes host candidates and preserves connected pilots',async()=>{
+ const h=new HostRoom({Link});
+ await h.accept(await newGuest().join(await h.offer()));
+ const active=h.links.get('enemy');
+ const invite=await h.offer({single:true});
+ assert.equal(readCode(invite,'invite').signals.length,1);
+ assert.ok(invite.includes('candidate:'));
+ await h.accept(await newGuest().join(invite));
+ assert.equal(h.links.get('enemy'),active);
+ assert.ok(h.ready);
+});
+
+test('an unfinished handshake blocks launch until it succeeds or times out',async()=>{
+ const h=new HostRoom({Link}),invite=await h.offer();
+ await h.accept(await newGuest().join(invite));
+ const g=newGuest();
+ h.pending[1].accept=async function(){this.state='connecting';};
+ await h.accept(await g.join(invite));
+ assert.equal(h.ready,false);
+ h.cancelAttempt(g.pilot);
+ assert.equal(h.ready,true);assert.equal(h.links.size,1);
+});

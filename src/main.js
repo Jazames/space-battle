@@ -92,7 +92,7 @@ function reset(scenario=$('scenario').value,restored=null){
  game.aiDifficulty=settings.difficulty;lastSnapshot=null;accumulator=0;paused=role==='host'&&!network.host.ready;
  resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);
  if(role==='host'){
-  network.checkpoint(game);nextSave=game.time+2;
+  network.checkpoint(structuredClone(game));nextSave=game.time+2;
  }
 }
 function shot(range){

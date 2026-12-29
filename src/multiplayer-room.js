@@ -30,7 +30,7 @@ export class HostRoom{
   this.onState=onState;this.onMessage=onMessage;this.Link=Link;
   this.links=new Map();this.pending=[];
  }
- get ready(){return this.roster.length>0&&this.roster.every(p=>this.links.get(p.id)?.state==='connected');}
+ get ready(){return this.roster.length>0&&this.links.size===this.roster.length&&this.roster.every(p=>this.links.get(p.id)?.state==='connected');}
  get models(){return Object.fromEntries([['player',this.model],...this.roster.map(p=>[p.id,p.model])]);}
  broadcast(message){for(const link of this.links.values())link.send(message);}
  cancelOffers(){
@@ -42,12 +42,13 @@ export class HostRoom{
   this.cancelOffers();
   for(const [id,peer] of this.links){this.links.delete(id);peer.close();}
  }
- async offer(){
+ async offer({single=false}={}){
   this.cancelOffers();
   for(const [id,peer] of this.links)if(peer.state!=='connected'){
    this.links.delete(id);peer.close();
   }
-  const count=(this.locked?this.roster.length:seats.length)-this.links.size;
+  const available=(this.locked?this.roster.length:seats.length)-this.links.size;
+  const count=single?Math.min(available,1):available;
   if(count<=0)throw Error('All pilots are connected.');
   const invite=this.invite=uuid();
   const pending=this.pending=Array.from({length:count},()=>new this.Link());
@@ -65,6 +66,11 @@ export class HostRoom{
    if(this.invite!==invite)throw Error('Invite replaced.');
    return JSON.stringify({format,type:'invite',room:this.room,invite,signals});
   }catch(e){if(this.invite===invite)this.cancelOffers();throw e;}
+ }
+ cancelAttempt(pilot){
+  for(const [id,link] of this.links)if(link.pilot===pilot&&link.state!=='connected'){
+   this.links.delete(id);link.close();
+  }
  }
  async accept(text){
   const code=readCode(text,'return');
@@ -85,7 +91,7 @@ export class HostRoom{
     this.roster.push({id,pilot:code.pilot,model:link.remoteModel});
    }
    if(state==='closed'||state==='error')this.links.delete(id);
-   this.onState(state,detail,id);
+   this.onState(state,detail,id,link.pilot);
   };
   try{await link.accept(code.signals[index]);}
   catch(error){
