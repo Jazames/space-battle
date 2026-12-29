@@ -13,6 +13,15 @@ export function damageThruster(ship,id,damage){const t=initializeRCS(ship).thrus
 // unwanted translation. Every column is recalculated from its actual CG lever arm.
 export function allocateThrusters(ship,desiredTorque,enabled=true){
  const rcs=initializeRCS(ship),power=enabled?Math.max(0,Math.min(1,(ship.damage?.systems?.attitude??100)/100,(ship.damage?.powerAvailable??100)/100)):0;
+ // Paired steering jets can supply a bounded pure couple with no net
+ // translation. They share the same angular momentum integrator as ships.
+ if(rcs.maxTorque!=null){
+  const demand=norm(desiredTorque);
+  rcs.authority=demand?Math.min(1,rcs.maxTorque*power/demand):1;
+  rcs.torque=desiredTorque.map(v=>v*rcs.authority);
+  rcs.force=zero();
+  return rcs;
+ }
  const columns=rcs.thrusters.map(t=>{const force=t.direction.map(v=>v*t.maxForce*t.health/100*power),torque=cross(t.position.map((v,i)=>v-ship.centerOfMass[i]),force);return {force,torque,column:[...force.map(v=>v*3),...torque.map(v=>v/60)]};});
  const target=[0,0,0,...desiredTorque.map(v=>v/60)],residual=[...target],levels=columns.map(()=>0);
  if(norm(desiredTorque)>1e-6&&power>0)for(let pass=0;pass<48;pass++)for(let k=0;k<columns.length;k++){

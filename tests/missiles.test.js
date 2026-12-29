@@ -41,6 +41,47 @@ test('guidance considers intercepts close to the flight deadline',()=>{
  m.age=2;
  assert.equal(interceptSolution(m,t).time,null);
 });
+test('intercept search catches short passes between guidance samples',()=>{
+ const m={position:[0,0,0],velocity:[5000,0,0],age:0,burnRemaining:300};
+ const t={position:[100,0,0],velocity:[0,0,0]};
+ const solution=interceptSolution(m,t);
+ assert.ok(solution.time>0&&solution.time<.02);
+ assert.ok(Math.abs(100-5000*solution.time-missileReach(solution.time))<1e-6);
+});
+test('reversing thrust requires turning the airframe without changing velocity directly',()=>{
+ const {g,p}=fixture();g.history=[];
+ p.track={position:add(p.position,[0,0,-50000]),velocity:[...p.velocity],acceleration:[0,0,0]};
+ const dt=1/60,velocity=[...p.velocity];
+ for(let i=0;i<180;i++){
+  const before=[...p.forward],a=missileAcceleration(g,p,dt,[0,0,0]);
+  if(!i){
+   assert.ok(len(p.angularMomentum)>0);
+   assert.ok(p.forward[2]>.99999);
+  }
+  assert.ok(dot(before,p.forward)>=Math.cos(Math.PI/2*dt)-1e-10);
+  assert.ok(Math.abs(dot(p.forward,p.up))<1e-9);
+  assert.ok(Math.abs(dot(a,p.forward)-len(a))<1e-8);
+  assert.deepEqual(p.velocity,velocity);
+ }
+ assert.ok(p.forward[2]<-.999);
+});
+test('missiles recover from turns and a dodge to hit targets in an 18 km/s reference frame',ctx=>{
+ ctx.mock.method(Math,'random',()=>.25);
+ for(const direction of [[1,0,0],[0,0,-1],[0,0,1]]){
+  const g=createGame(),[s,target]=g.ships;
+  for(const ship of [s,target])ship.velocity=[18000,0,0];
+  g.history=[];
+  const p=createMissile(g,s,'conventional',direction);
+  assert.deepEqual(p.velocity,add(s.velocity,scale(direction,100)));
+  g.projectiles=[p];
+  step(g,1);
+  const dodge=direction[2]===1;
+  if(dodge)g.weaponSignals=[{id:5000,owner:target.id,time:g.time,position:[...target.position]}];
+  for(let i=0;i<25&&g.projectiles.includes(p);i++)step(g,1);
+  if(dodge)assert.deepEqual(p.seenFire,[5000]);
+  assert.ok(g.effects.some(e=>e.type==='conventional'),'launch direction '+direction);
+ }
+});
 test('all seekers dodge any shot from their target by 1 km relative to normal powered guidance',()=>{
  const {g,s,p}=fixture();
  g.history=[];g.time=1;
@@ -51,7 +92,8 @@ test('all seekers dodge any shot from their target by 1 km relative to normal po
  const dt=1/60,gravity=[0,0,0];
  function advance(m,signals){
   g.weaponSignals=signals;
-  const a=missileAcceleration(g,m,dt,gravity);
+  const before=[...m.forward],a=missileAcceleration(g,m,dt,gravity);
+  assert.ok(dot(before,m.forward)>=Math.cos(Math.PI/2*dt)-1e-10);
   m.position=add(m.position,add(scale(m.velocity,dt),scale(a,.5*dt*dt)));
   m.velocity=add(m.velocity,scale(a,dt));
  }
@@ -70,6 +112,21 @@ test('all seekers dodge any shot from their target by 1 km relative to normal po
   advance(m,[signal]);assert.equal(m.guidance,'intercept');
   assert.deepEqual(m.seenFire,[99]);
  }
+});
+test('a saved missile without angular state can resume mid-dodge and coast on loss of lock',()=>{
+ const {g,p}=fixture();
+ g.history=[];delete p.rcs;delete p.up;delete p.angularMomentum;
+ p.evasion={direction:[0,1,0],offset:[0,0,500],drift:[0,0,50]};
+ const dt=1/60;
+ missileAcceleration(g,p,dt,[0,0,0]);
+ assert.equal(p.guidance,'evading');
+ assert.ok(p.forward[2]>.99999);
+ const fuel=p.burnRemaining;
+ p.lock=false;
+ assert.equal(len(missileAcceleration(g,p,dt,[0,0,0])),0);
+ assert.equal(p.burnRemaining,fuel);
+ assert.equal(p.burning,false);
+ assert.equal(p.evasion,undefined);
 });
 test('future fire pulses and other ships do not trigger evasions',()=>{const {g,p}=fixture();g.history=[];g.weaponSignals=[{id:1,owner:p.targetId,time:g.time,position:add(p.position,[299792458,0,0])},{id:2,owner:p.owner,time:0,position:p.position}];missileAcceleration(g,p,.1,[0,0,0]);assert.equal(p.evasion,undefined);});
 test('fine projectile nicks detonate conventional missiles but disarm nuclear and EMP',()=>{for(const payload of ['conventional','nuclear','emp']){const {g,s,p}=fixture(payload);p.position=add(s.position,[0,1000,1000]);p.velocity=[0,0,0];p.burnRemaining=0;g.projectiles=[p,{id:777,owner:s.id,kind:'fragment',size:'fine',damage:3,age:0,position:add(p.position,[-20,0,0]),velocity:[4000,0,0],radius:0}];step(g,.01);assert.ok(g.events.some(e=>e.type==='missile-intercepted'));if(payload==='conventional'){assert.ok(!g.projectiles.some(q=>q.id===p.id));assert.ok(g.effects.some(e=>e.type==='conventional'));}else{assert.equal(p.kind,'missile-debris');assert.equal(p.burning,false);assert.equal(g.effects.length,0);assert.equal(s.sensorBlackout,0);}}});
