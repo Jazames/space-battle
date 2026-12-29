@@ -3,6 +3,7 @@ import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters}
 import {shipModel,fliesOutbound} from './fleet.js';
 import {advanceProjectiles} from './projectile-step.js';
 import {projectileIndex} from './projectile-index.js';
+import {projectileSnapshot} from './projectile-snapshot.js';
 import {displayProjectiles} from './projectile-display.js';
 import {WHITE_CAT_CENTER_OF_MASS} from './ship-mass.js';
 import {orbitalStep,orbitalGravity,prepareGravity} from './orbital.js';
@@ -195,7 +196,26 @@ function tick(g,dt,inputs){
 }
 
 export function step(g,dt,inputs={}){dt=Math.max(0,Math.min(1,Number(dt)||0));while(dt>1e-9){const h=Math.min(dt,1/60);tick(g,h,inputs);dt-=h;}return g;}
-export function snapshot(g,viewer='player'){
+function replayFlights(g,own,sensors,visible){
+ const shotFlights={};
+ for(const p of visible){
+  const spec=g.shotSpecs?.[p.shotId];if(!['round','fragment'].includes(p.kind)||!spec)continue;
+  if(p.owner!==own.id&&(!sensors||!own.railgunAlerts?.some(a=>a.id===p.shotId)))continue;
+  const key=String(p.shotId);shotFlights[key]??={spec,indices:[]};shotFlights[key].indices.push(p.fragmentIndex??0);
+ }
+ g.shotCheckpoints??={};const checkpoints=g.shotCheckpoints[own.id]??={};
+ for(const [id,flight] of Object.entries(shotFlights)){
+  let checkpoint=checkpoints[id];if(checkpoint?.generation!==flight.spec.time)checkpoint=null;
+  if(!checkpoint&&g.time-flight.spec.time<2)checkpoint=checkpoints[id]={generation:flight.spec.time,time:flight.spec.time,shards:[]};
+  if(!checkpoint||Math.floor(g.time/2)!==Math.floor(checkpoint.time/2)||checkpoint.shards.length>0&&flight.indices.some(i=>!checkpoint.shards.some(v=>v[0]===i))){
+   checkpoint=checkpoints[id]={generation:flight.spec.time,time:g.time,shards:visible.filter(p=>String(p.shotId)===id).map(p=>[p.fragmentIndex??0,...p.position,...p.velocity])};
+  }
+  flight.checkpoint=checkpoint;
+ }
+ for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
+ return shotFlights;
+}
+export function snapshot(g,viewer='player',{pack=false,replay=true}={}){
  const own=g.ships.find(s=>s.id===viewer)||g.ships[0],tr=g.tracks[own.id];
  const asContact=tr=>{
  const target=tr.id?tr:g.ships.find(s=>s!==own);
@@ -213,25 +233,18 @@ export function snapshot(g,viewer='player'){
  const visible=displayProjectiles(projectiles);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});
  const incoming=sensors?projectiles.filter(p=>p.owner!==own.id).map(p=>{const r=sub(p.position,own.position),v=sub(p.velocity,own.velocity),eta=Math.max(0,-dot(r,v)/(dot(v,v)||1));return {id:p.id,shotId:p.shotId,eta,closestApproach:len(add(r,scale(v,eta))),predicted:true};}):[];
- const shotFlights={};
- for(const p of visible){
-  const spec=g.shotSpecs?.[p.shotId];if(!['round','fragment'].includes(p.kind)||!spec)continue;
-  if(p.owner!==own.id&&(!sensors||!own.railgunAlerts?.some(a=>a.id===p.shotId)))continue;
-  const key=String(p.shotId);shotFlights[key]??={spec,indices:[]};shotFlights[key].indices.push(p.fragmentIndex??0);
+ // Only remote peers reconstruct a shot from its seed. Local worker
+ // updates carry the actual visible tracers and need no replay checkpoints.
+ const shotFlights=replay?replayFlights(g,own,sensors,visible):{};
+ const nearest=new Map();
+ for(const p of incoming){
+  if(p.shotId==null)continue;
+  const best=nearest.get(p.shotId);
+  if(!best||best.closestApproach>p.closestApproach)nearest.set(p.shotId,p);
  }
- g.shotCheckpoints??={};const checkpoints=g.shotCheckpoints[own.id]??={};
- for(const [id,flight] of Object.entries(shotFlights)){
-  let checkpoint=checkpoints[id];if(checkpoint?.generation!==flight.spec.time)checkpoint=null;
-  if(!checkpoint&&g.time-flight.spec.time<2)checkpoint=checkpoints[id]={generation:flight.spec.time,time:flight.spec.time,shards:[]};
-  if(!checkpoint||Math.floor(g.time/2)!==Math.floor(checkpoint.time/2)||checkpoint.shards.length>0&&flight.indices.some(i=>!checkpoint.shards.some(v=>v[0]===i))){
-   checkpoint=checkpoints[id]={generation:flight.spec.time,time:g.time,shards:visible.filter(p=>String(p.shotId)===id).map(p=>[p.fragmentIndex??0,...p.position,...p.velocity])};
-  }
-  flight.checkpoint=checkpoint;
- }
- for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
  const knownDestroyed=g.rivals?contacts.every(t=>t.destroyed):tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:visible.map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,...(p.kind==='missile'&&p.owner===own.id?{targetId:p.targetId}:{}),forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=nearest.get(a.id);return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,...projectileSnapshot(visible,incoming,own.id,pack),range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 

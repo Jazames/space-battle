@@ -2,13 +2,14 @@
 import {Session} from 'node:inspector/promises';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
+import {restoreProjectiles,transferBuffers} from '../src/projectile-snapshot.js';
 import {createGame,step,snapshot} from '../src/sim.js';
 import {MAX_ACTIVE_PROJECTILES,projectileLoad,playerShot} from '../src/ballistics.js';
 import {predictedIntercept,len,sub,cross,dot} from '../src/flight.js';
 
 const run=process.argv[2]||'chase';
 if(!['chase','wide','capacity'].includes(run))throw Error('Choose chase, wide or capacity.');
-const dir='.work/sedna-load';
+const dir=process.argv[3]||'.work/sedna-load';
 mkdirSync(dir,{recursive:true});
 console.log('window  seconds  phase  playerShots  enemyShots  budgetUsed  active  meanMs  p95Ms  over16.67ms  atLimit');
 let seed=111;
@@ -54,8 +55,10 @@ async function record(name,frames,command,stopAtLimit=true){
   const input=command(),previous=player.shotsFired||0;
   const t=performance.now();
   step(game,1/60,{player:input});
-  const t1=performance.now(),s=snapshot(game),t2=performance.now();
-  structuredClone(s);
+  const t1=performance.now(),view=snapshot(game,'player',{pack:true,replay:false}),t2=performance.now();
+  // Include packing, buffer transfer and main-thread reconstruction in
+  // the measured update. Recount capacity separately outside the timer.
+  const s=restoreProjectiles(structuredClone(view,{transfer:transferBuffers({own:view})}));
   const end=performance.now();
   if((player.shotsFired||0)>previous){
    burst++;
