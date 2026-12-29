@@ -186,6 +186,8 @@ See the [tutorial and controls review](TUTORIAL_REVIEW.md) for practice rules, c
 
 ## Game menu and onboard audio
 
+Choose a planet or moon under **Orbit around** before launching a Dogfight or hosting a multiplayer match. The host chooses the location for all pilots. The in-game Location menu also sets the altitude, date, phase and inclination. Switching to a moon that cannot support the selected altitude resets it to 500 km.
+
 Dogfights and two-player multiplayer matches start 500 km apart on opposing orbital paths. With three or four pilots, the starting points are each 250 km from the crossing and the approaches are spaced 120° or 90° apart. All ships start at the chosen altitude. Coasting brings them to the crossing at the same time, including corrections for the parent planet’s gravity around moons. Thrust and steering can change the encounter.
 
 Multiplayer pilots start with the drive off. Dogfight ships retain the 1.8 g opening burn for the usual five-second approach unless they evade sooner. Heian Maru and Ice-Tow AI still point and burn away from the player while their initial orbital velocity carries them toward the crossing.

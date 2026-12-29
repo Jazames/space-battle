@@ -23,6 +23,7 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
   $('disconnect').hidden=!linked;
   $('disconnect').disabled=busy;
   $('networkShip').disabled=busy||linked;
+  $('hostBody').disabled=busy||!!host?.locked;
   $('hostTab').disabled=busy||!!guest;
   $('guestTab').disabled=busy||!!host;
   $('recovery').hidden=linked||!saved;
@@ -50,7 +51,7 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
   const role=host?'host':'guest';
   const previous=saved?.room===room.room&&saved.role===role?saved:null;
   saved={key:previous?.key??crypto.randomUUID(),room:room.room,model:room.model,role,
-   ...(host?{roster:structuredClone(host.roster),game:game??previous?.game}:{pilot:guest.pilot})};
+   ...(host?{body:$('hostBody').value,roster:structuredClone(host.roster),game:game??previous?.game}:{pilot:guest.pilot})};
   saveRecovery(saved).catch(warn);
  }
  function leave(forget=false){
@@ -115,7 +116,7 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
   host.cancelOffers();$('outgoing').value='';
   const resumed=host.locked;
   host.locked=true;playing=true;
-  startHost(resumed?saved?.game:null);
+  startHost(resumed?saved?.game:null,$('hostBody').value);
   status('Match in progress. Keep the host tab visible.');dialog.close();
  });
  function guestState(state,detail){
@@ -151,10 +152,14 @@ export function createMultiplayer({startHost,startGuest,stop,interrupt,receiveIn
  });
  action('recover',async()=>{
   $('networkShip').value=saved.model;
-  if(saved.role==='host')await invite(saved);
+  if(saved.role==='host'){
+   $('hostBody').value=saved.game?.environment.body??saved.body??$('hostBody').value;
+   await invite(saved);
+  }
   else{tab(false);$('guestCode').focus();status('Ask the host for a fresh invite. Your saved pilot will rejoin automatically when the host accepts.');}
  });
  action('forget',async()=>{await forgetRecovery(saved);saved=null;status('Local recovery data cleared.');});
+ $('hostBody').onchange=()=>{if(host?.roster.length&&!host.locked)remember();};
  $('hostTab').onclick=()=>tab(true);$('guestTab').onclick=()=>tab(false);
  $('disconnect').onclick=()=>{leave(true);stop();};
  copy('copy','outgoing');copy('copyReturn','returnCode');

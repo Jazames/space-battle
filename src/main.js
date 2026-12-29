@@ -10,6 +10,7 @@ import {createGameAudio} from './audio.js';
 import {createTutorial} from './tutorial.js';
 import {createContactCards} from './contact-cards.js';
 import {initializeDamageUI,updateDamageUI,damageCommand,resetDamageControls} from './damage-ui.js';
+import {createEnvironment} from './astronomy.js';
 import {createGame,step,snapshot} from './sim.js';
 import {createRenderer} from './render.js';
 import {createGunneryHUD} from './gunnery-hud.js';
@@ -34,6 +35,19 @@ initializeDamageUI();
 const contactCards=createContactCards($('contactCards'));
 const stats=pairs=>pairs.map(([label,value])=>`<div class="stat"><span>${label}</span><strong>${value}</strong></div>`).join('');
 function clearActions(){keys={};pendingFire=pendingLaunch=false;}
+function selectOrbit(body){
+ const next={...environmentOptions,body};
+ // A custom high orbit around a planet may lie outside a moon's Hill
+ // limit. Keep valid custom settings, otherwise use the launch altitude.
+ if(body!==environmentOptions.body&&next.altitudeKm!==500){
+  try{createEnvironment(next);}catch(error){
+   if(!(error instanceof RangeError))throw error;
+   next.altitudeKm=500;
+  }
+ }
+ environmentOptions=next;
+ menu.setBody(body);
+}
 function selectedModels(){
  return role==='local'?{player:menu.fleet.player.id,enemy:menu.fleet.opponent.id}:
   network.host.models;
@@ -230,7 +244,7 @@ $('pause').onclick=()=>{if(role==='guest'||role==='host'&&!network.playing)retur
  if(paused)$('fire').disabled=$('launch').disabled=true;
  $('pause').textContent=paused?'Resume':'Pause';};$('restart').onclick=()=>{if(tutorial.active)tutorial.restart();else reset();};$('scenario').onchange=()=>{tutorial.stop();reset();};$('help').onclick=()=>$('helpDialog').showModal();$('networkButton').onclick=()=>network.open();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='guest'?guestSnapshot?.environment:environmentOptions;if(env){$('epochDate').value=env.date;$('orbitBody').value=env.body;$('orbitAltitude').value=env.altitudeKm;$('orbitPhase').value=env.phaseDeg;$('orbitInclination').value=env.inclinationDeg;}$('locationError').textContent=role==='guest'?'Host controls battle location.':'';$('locationDialog').showModal();};
-$('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createGame('training',options);environmentOptions=options;reset();$('locationDialog').close();}catch(error){$('locationError').textContent=error.message;}};
+$('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createEnvironment(options);environmentOptions=options;menu.setBody(options.body);reset();$('locationDialog').close();}catch(error){$('locationError').textContent=error.message;}};
 let tutorialWasPaused=false,returnToMenu=false,tutorialLoadout=null;
 const tutorial=createTutorial({
  formatText:text=>formatControls(text,settings),
@@ -271,9 +285,9 @@ let optionsWasPaused=false;
 const options=createOptions(settings,{onChange:refreshControls,onOpen(){optionsWasPaused=paused;if(role==='local')paused=true;keys={};audio.unlock();},onClose(){if(role==='local')paused=optionsWasPaused;}});
 const menu=createMainMenu({heist(){
  menu.hide();menuOpen=false;audio.unlock();tutorial.stop();$('scenario').value='sedna-heist';reset();
-},singlePlayer(){menu.hide();menuOpen=false;audio.unlock();$('scenario').value='dogfight';reset('dogfight');if(!reminderOffered){reminderOffered=true;tutorial.autoOpen();}},multiplayer(){audio.unlock();network.open();},options(){options.open();},tutorial(){audio.unlock();tutorial.open();}});
+},singlePlayer(body){selectOrbit(body);menu.hide();menuOpen=false;audio.unlock();$('scenario').value='dogfight';reset('dogfight');if(!reminderOffered){reminderOffered=true;tutorial.autoOpen();}},multiplayer(){audio.unlock();network.open();},options(){options.open();},tutorial(){audio.unlock();tutorial.open();}});
 const network=createMultiplayer({
- startHost(restored){
+ startHost(restored,body){
   if(role==='host'){
    // A dropped link never replaces the running worker's newer state.
    matchId=crypto.randomUUID();resetTransport();clearActions();paused=false;
@@ -284,6 +298,7 @@ const network=createMultiplayer({
    const {date,body,altitudeKm,phaseDeg,inclinationDeg}=restored.environment;
    environmentOptions={date,body,altitudeKm,phaseDeg,inclinationDeg};
   }
+  selectOrbit(restored?.environment.body??body);
   reset('multiplayer',restored);
  },
  startGuest(){

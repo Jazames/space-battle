@@ -30,15 +30,23 @@ function fleetPicker(menu){
  return selection;
 }
 export function createMainMenu({heist,singlePlayer,multiplayer,options,tutorial}){
- const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer (untested)</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Start 160 km apart, accelerating toward each other. Lonestar has automatic point defense and ablative armor.</p><div class="ship-picker"><label>Your ship<select id="playerShip" aria-label="Your ship"></select><img alt="" loading="lazy"><small></small></label><label>Opponent<select id="opponentShip" aria-label="Opponent ship"></select><img alt="" loading="lazy"><small></small></label></div><button data-dogfight class="primary">Launch dogfight</button></article>'+
+ const menu=document.createElement('main');menu.id='mainMenu';menu.innerHTML='<div class="menu-brand">WHITE CAT<small>ORBITAL COMBAT</small></div><p class="menu-tagline">Command your ship. Read the sky. Lead the shot.</p><nav aria-label="Main menu"><button data-single>Single player scenarios</button><button data-multi>Multiplayer (untested)</button><button data-options>Options</button><button data-tutorial>Tutorial</button></nav><section data-scenarios hidden><h2>Single player scenarios</h2><article><h3>Dogfight</h3><p>Start 500 km apart on opposite orbits and close head-on. Lonestar has automatic point defense and ablative armor.</p><div class="ship-picker"><label>Your ship<select id="playerShip" aria-label="Your ship"></select><img alt="" loading="lazy"><small></small></label><label>Opponent<select id="opponentShip" aria-label="Opponent ship"></select><img alt="" loading="lazy"><small></small></label></div><div class="launch-row"><label class="orbit-picker">Orbit around <select id="dogfightBody"></select></label><button data-dogfight class="primary">Launch dogfight</button></div></article>'+
  ' <article data-sedna-heist><h3>Sedna Heist</h3><p>White Cat · Break through a cordon of ships above Sedna.</p><button data-heist class="primary">Launch Sedna Heist</button></article>'+
  ' <button data-back>Back</button></section>';document.body.append(menu);
+ // Both launch menus offer exactly the bodies available in Location.
+ const dogfightBody=menu.querySelector('#dogfightBody'),hostBody=document.getElementById('hostBody');
+ const bodies=document.getElementById('orbitBody');
+ for(const picker of [dogfightBody,hostBody]){
+  for(const option of bodies.options)picker.add(option.cloneNode(true));
+  picker.value=bodies.value;
+ }
+ function setBody(body){dogfightBody.value=hostBody.value=body;}
  const spoiler=document.createElement('dialog');
  spoiler.setAttribute('aria-labelledby','spoilerTitle');
  spoiler.innerHTML='<form method="dialog"><h2 id="spoilerTitle">Warning, spoilers for Orbital Space #1: Theft of Fire</h2><button value="cancel" autofocus>Back</button> <button value="play" class="primary">Continue</button></form>';
  document.body.append(spoiler);
  spoiler.onclose=()=>{if(spoiler.returnValue==='play')heist();};
  menu.querySelector('[data-heist]').onclick=()=>{spoiler.returnValue='';spoiler.showModal();};
- const nav=menu.querySelector('nav'),scenarios=menu.querySelector('[data-scenarios]');menu.querySelector('[data-single]').onclick=()=>{nav.hidden=true;scenarios.hidden=false;};menu.querySelector('[data-back]').onclick=()=>{nav.hidden=false;scenarios.hidden=true;};menu.querySelector('[data-dogfight]').onclick=singlePlayer;menu.querySelector('[data-multi]').onclick=multiplayer;menu.querySelector('[data-options]').onclick=options;menu.querySelector('[data-tutorial]').onclick=tutorial;
- return {fleet:fleetPicker(menu),show(){menu.hidden=false;document.body.classList.add('in-menu');nav.hidden=false;scenarios.hidden=true;},hide(){menu.hidden=true;document.body.classList.remove('in-menu');}};
+ const nav=menu.querySelector('nav'),scenarios=menu.querySelector('[data-scenarios]');menu.querySelector('[data-single]').onclick=()=>{nav.hidden=true;scenarios.hidden=false;};menu.querySelector('[data-back]').onclick=()=>{nav.hidden=false;scenarios.hidden=true;};menu.querySelector('[data-dogfight]').onclick=()=>singlePlayer(dogfightBody.value);menu.querySelector('[data-multi]').onclick=multiplayer;menu.querySelector('[data-options]').onclick=options;menu.querySelector('[data-tutorial]').onclick=tutorial;
+ return {fleet:fleetPicker(menu),setBody,show(){menu.hidden=false;document.body.classList.add('in-menu');nav.hidden=false;scenarios.hidden=true;},hide(){menu.hidden=true;document.body.classList.remove('in-menu');}};
 }
