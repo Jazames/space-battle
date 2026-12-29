@@ -6,6 +6,7 @@ import {RAILGUN_SPEED,shotPattern} from './ballistics.js';
 import {projectileIndex} from './projectile-index.js';
 import {advanceBattery} from './railgun.js';
 import {STANDARD_GRAVITY as G,updateCrew} from './crew.js';
+import {mountLayouts} from './ship-geometry.js';
 import {shipModel} from './fleet.js';
 import {orbitalStep,orbitalGravity} from './orbital.js';
 import {createEnvironment} from './astronomy.js';
@@ -174,8 +175,13 @@ function ambush(g){
   s.position=add(p.position,offset);
   s.velocity=add(p.velocity,sub(scale(crossing,1/eta),scale(burn,.5*eta)));
   initializeFlight(s,burn);
+  // Roll the approaching ship so its carriage can traverse across White
+  // Cat's course. Keep the velocity, thrust axis and gun stops unchanged.
+  const up=unit(cross(s.forward,sub(p.position,s.position)));
+  s.up=rotate(up,s.forward,mountLayouts[s.model]?.[0].zero??0);
   s.gravity=orbitalGravity(s.position,g.environment.mu);
-  s.nextVolley=g.time+elapsed+6+i*3;
+  s.nextVolley=g.time+elapsed+4+i*1.2;
+  s.bracketAngle=i*Math.PI/3;
  }
  const boss=g.ships[1];boss.name='Mining torchship';
  h.phase='ambush';h.clock=0;h.sweaty=boss.id;h.launcher=null;
@@ -277,6 +283,18 @@ function chaseOrders(g,s,tr,state,course){
  const dodge=navigate(s,tr,state,'hard',g.time,event,null,pursuitLimit/12,Math.random,'sedna-heist',course);
  return dodge.evading?dodge:pursuit();
 }
+// Walk a three-round burst across the predicted intercept. Rotate the
+// bracket between bursts and narrow it as flight time drops.
+function bracketAim(s,c){
+ const fired=s.shotsFired||0,slot=fired%3;
+ c.volleyDelay=slot===2?3.75:.45;
+ if(!slot||!c.aimRange)return;
+ const axis=c.aimDirection,ref=Math.abs(axis[1])<.9?[0,1,0]:[1,0,0];
+ const angle=(s.bracketAngle??0)+Math.floor(fired/3)*Math.PI/4;
+ const across=rotate(unit(cross(axis,ref)),axis,angle);
+ const offset=Math.min(1200,.5*(c.aimRange/RAILGUN_SPEED)**2);
+ c.aimDirection=unit(add(scale(axis,c.aimRange),scale(across,slot===1?offset:-offset)));
+}
 export function hunterCommand(g,s,now=g.time){
  if(s.behindSedna)return {throttle:0};
  const h=g.heist,state=s.pursuit??={},fight=h.phase==='fight',chase=h.phase==='chase';
@@ -307,10 +325,10 @@ export function hunterCommand(g,s,now=g.time){
   return {...orders,aimDirection:aim.direction,aimRange:aim.distance,closePass,
    returnFire:!!distant,shot:{size:'fine',...shotPattern(aim.distance,diameter)}};
  }
- const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist'});
+ const c=aiCommand(s,tr,g.time,{state,difficulty:'hard',scenario:'sedna-heist',deferAlignment:ambush});
  c.launch=false;
  if(special){
-  c.fire=c.fire&&h.clock>6;
+  c.fire=c.fire&&g.time>=(s.nextVolley??0);
   if(approaching)Object.assign(c,steer(s,course,pursuitLimit/12,false));
   const pulse=s.railgunAlerts?.filter(a=>a.owner==='player').at(-1);
   if(pulse&&pulse.id!==s.lastPulse){
@@ -322,8 +340,9 @@ export function hunterCommand(g,s,now=g.time){
   }
  }else{
   Object.assign(c,steer(s,course,pursuitLimit/12,false));
-  c.fire=c.fire&&range<(ambush?Infinity:fightFireRange)&&g.time>=(s.nextVolley??0);
-  if(c.fire)s.nextVolley=g.time+(ambush?9:18);
+  c.fire=c.fire&&(ambush||range<fightFireRange)&&g.time>=(s.nextVolley??0);
+  if(ambush)bracketAim(s,c);
+  else if(c.fire)s.nextVolley=g.time+18;
   c.shot.size=ambush||fight&&(s.shotsFired||0)%2?'medium':'fine';
   if(fight&&s.id===h.launcher&&tr.firm&&s.ammo.emp&&s.weapons>0&&s.blackout<=0&&s.missileCooldown<=0&&h.nextSalvo!=null&&g.time+1e-8>=h.nextSalvo&&(h.openingSalvo||range<500000)){
    const incoming=projectileIndex(g.projectiles).missiles.filter(p=>p.owner!=='player'&&p.targetId==='player').length;

@@ -156,13 +156,17 @@ function tick(g,dt,inputs){
    // During a fast flyby the previous frame's aim is already stale.
    // Test the actual mount after traversing to this frame's solution.
    const aligned=(c.closePass||c.returnFire)&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);
-   if(c.fire||aligned){
+   const ambush=g.heist?.phase==='ambush'&&s.id!=='player';
+   if(aligned||c.fire&&(!ambush||s.gunError<c.fireTolerance)){
     const projectileCount=projectileIndex(g.projectiles).load;
     // Distant salvos must leave space for a full five-shot player burst.
     const reserved=c.returnFire&&projectileCount+6*FRAGMENT_COUNTS.fine>MAX_ACTIVE_PROJECTILES;
     if(!reserved&&railgunStatus(s,{active,projectileCount}).ready){
      fire(g,s,c,dt);
      if(aligned)s.nextVolley=g.time+8;
+     // Count only accepted shots. The mining torchship stays on Hard's
+     // continuous fire schedule while the escorts stagger their bursts.
+     if(ambush&&c.volleyDelay)s.nextVolley=g.time+c.volleyDelay;
     }
    }
    // Training-only EMP diagnostic is kept as a command, never bound to E (roll).

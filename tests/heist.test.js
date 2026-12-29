@@ -96,6 +96,55 @@ test('Act 3 opens at 4 g away from the group under Snark tracking',()=>{
   assert.ok(dot(v,unit(cross(t.up,t.forward)))<-.4);
  }
 });
+test('Act 3 fires sustained railgun volleys with all four ships while White Cat burns straight',()=>{
+ const g=ambush(),[player,boss,...escorts]=g.ships;
+ for(let i=0;i<20;i++)step(g,1,{player:{throttle:4/12}});
+ assert.equal(g.heist.phase,'ambush');
+ assert.equal(player.hull,85);
+ assert.ok(g.projectiles.every(p=>p.kind==='round'&&p.size==='medium'));
+ const signals=s=>g.weaponSignals.filter(a=>a.owner===s.id).map(a=>a.time-g.checkpoint.time);
+ const lead=signals(boss);
+ assert.ok(lead.length>=12&&lead[0]>=4&&lead[0]<5);
+ let previous=lead[0];
+ for(const escort of escorts){
+  const shots=signals(escort);
+  assert.ok(shots.length>=8,'sustained fire from '+escort.model);
+  assert.ok(shots[0]>previous+.8,'opening volleys must be staggered');
+  assert.ok(shots[2]-shots[0]<1.5);
+  assert.ok(shots[3]-shots[2]>=3.75);
+  assert.ok(!escort.railgunOverheated);
+  previous=shots[0];
+ }
+});
+test('Act 3 escort brackets rotate about the predicted intercept and narrow at short range',()=>{
+ const g=ambush(),s=g.ships[2],track=g.tracks[s.id];
+ const aim=n=>{
+  s.shotsFired=n;
+  const c=hunterCommand(g,s);
+  return scale(c.aimDirection,c.aimRange);
+ };
+ const center=aim(0),left=sub(aim(1),center),right=sub(aim(2),center);
+ assert.ok(Math.abs(len(left)-1200)<1);
+ assert.ok(dot(unit(left),unit(right))<-.999);
+ assert.ok(Math.abs(dot(unit(left),unit(sub(aim(4),center)))-Math.SQRT1_2)<.01);
+ track.position=add(s.position,scale(s.forward,40000));
+ track.velocity=[...s.velocity];
+ const near=len(sub(aim(1),aim(0)));
+ assert.ok(near>0&&near<20);
+});
+test('a disabled Act 3 gun cannot fire or spend its next burst',()=>{
+ const g=ambush(),s=g.ships[2],start=s.nextVolley;
+ s.weapons=0;
+ for(let i=0;i<9;i++)step(g,1);
+ assert.equal(s.shotsFired??0,0);
+ assert.equal(s.nextVolley,start);
+ s.weapons=100;
+ step(g,.4);
+ assert.equal(s.shotsFired??0,0,'gun must traverse before firing');
+ for(let i=0;i<180&&!s.shotsFired;i++)step(g,1/60);
+ assert.equal(s.shotsFired,1);
+ assert.ok(Math.abs(s.nextVolley-g.time-.45)<1e-6);
+});
 test('only a nearby pulse opens the ten-second escape, then Leela burns until blackout',()=>{
  for(const type of ['emp','nuclear']){
   const g=setup(),p=g.ships[0],h=g.heist;

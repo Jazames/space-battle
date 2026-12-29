@@ -60,7 +60,10 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  const alignment=Math.min(.002,Math.atan(Math.max(1,actualRadius*.35)/Math.max(100,intercept.distance||RAILGUN_SPEED*flightTime)));
  const launch=missilePlan(state,level,options.scenario,own,time,random)&&view.track.firm===true
   &&!view.track.destroyed&&!rest;
- return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire:ready&&intercept.reachable&&target.firm&&Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment,launch,missile:'conventional',shot,tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
+ // A live mount controller can test alignment after this frame's slew.
+ const aligned=Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment;
+ const fire=ready&&intercept.reachable&&target.firm&&(options.deferAlignment||aligned);
+ return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire,...(options.deferAlignment?{fireTolerance:alignment}:{}),launch,missile:'conventional',shot,tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
 }
 
 
