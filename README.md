@@ -173,7 +173,7 @@ See the [tutorial and controls review](TUTORIAL_REVIEW.md) for practice rules, c
 
 ## Game menu and onboard audio
 
-The game opens at a four-item main menu: Single player scenarios, Multiplayer, Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The usual opening approach lasts five seconds unless an evasive maneuver starts sooner. Tutorial practice is separate.
+The game opens at a four-item main menu: Single player scenarios, Multiplayer (untested), Options, and Tutorial. Dogfight is the only single-player scenario: two White Cats start 160 km apart (20 seconds at 8 km/s muzzle speed), both accelerating toward each other at 1.8 g. The usual opening approach lasts five seconds unless an evasive maneuver starts sooner. Tutorial practice is separate.
 
 Options save volume and keyboard bindings in local browser storage; duplicate keys swap assignments, and Controls/tutorial instructions reflect the bindings. Audio is synthesized locally after a user gesture, with distinct sounds only for your own actual railgun shots, your living crew becoming unconscious, and newly detected missile warnings. No distant shots or explosion sounds are generated. Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
 
