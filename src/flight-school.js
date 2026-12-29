@@ -9,6 +9,7 @@ const approach=[-1,0,0],skyUp=[0,0,1];
 export function schoolFormation(ships){
  const [player,first]=ships;
  const second=structuredClone(first);
+ second.model='Fast-Burn-Liner';
  ships.push(second);
  // Approach over the lit face of the rings. A circular orbit here is nearly
  // 16 km/s, too fast for a short 30-degree velocity exercise at 20% thrust.

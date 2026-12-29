@@ -31,7 +31,7 @@ test('local worker transfer preserves interleaved tracer, missile and warning de
 });
 
 test('restore worker views without detaching live physics or sending unseen enemy shards',()=>{
- const game=createGame('multiplayer',{models:{guest2:'Black-Cat'}});
+ const game=createGame('multiplayer',{models:{player:'Fast-Burn-Liner',guest2:'Black-Cat'}});
  game.ships[2].sensorBlackout=10;
  step(game,.1,{player:{fire:true,launch:true,shot:{size:'fine',delay:0}},
   enemy:{fire:true,shot:{size:'medium',delay:1}}});

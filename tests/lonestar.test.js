@@ -63,7 +63,8 @@ test('only the Lonestar dogfight AI launches conventional missiles',()=>{
   step(g,.1);
   const missiles=g.projectiles.filter(p=>p.kind==='missile');
   assert.equal(missiles.length,id==='Lonestar'?1:0,id);
-  assert.deepEqual(g.ships[1].ammo,{conventional:id==='Lonestar'?11:12,nuclear:4,emp:8});
+  const armed=['Lonestar','Fast-Burn-Liner','Heian-Maru'].includes(id);
+  assert.deepEqual(g.ships[1].ammo,armed?{conventional:id==='Lonestar'?11:12,nuclear:4,emp:8}:{conventional:0,nuclear:0,emp:0});
   if(id==='Lonestar'){
    assert.equal(missiles[0].owner,'enemy');
    assert.equal(missiles[0].payload,'conventional');

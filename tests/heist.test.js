@@ -27,8 +27,9 @@ test('Sedna has 36 pursuers, an outer cordon and two crew with ordinary overload
  step(g,.1,{player:{proceed:'intro',throttle:.6,targetId:ships[7].id,launch:true,missile:'emp'}});
  assert.ok(p.engineThrust>5.5*G);
  assert.equal(snapshot(g).contacts.length,33);
- assert.equal(g.projectiles[0].targetId,ships[7].id);
- assert.equal(g.projectiles.length,1);
+ assert.equal(g.tracks.player.id,ships[7].id);
+ assert.equal(g.projectiles.length,0);
+ assert.deepEqual(p.ammo,{conventional:0,nuclear:0,emp:0});
 });
 function clearFleet(){
  const g=setup(),[p,...ships]=g.ships;
@@ -59,7 +60,7 @@ test('escape requires intact sensors and drive, advances the coast and regroups 
 });
 function ambush(){
  const g=setup(),p=g.ships[0];
- g.heist.phase='signal';p.ammo.nuclear=1;p.hull=85;
+ g.heist.phase='signal';p.hull=85;
  p.velocity=scale(p.forward,8000);
  step(g,.1,{player:{proceed:'signal'}});
  return g;
@@ -75,7 +76,7 @@ test('Act 3 opens at 4 g away from the group under Snark tracking',()=>{
  assert.equal(g.checkpoint.ships[0].throttle,4/12);
  assert.equal(snapshot(g).contacts[0].name,'Mining torchship');
  assert.equal(g.ships.filter(s=>s.model==='Sweaty').length,1);
- assert.equal(p.ammo.nuclear,1);assert.equal(p.hull,85);
+ assert.equal(p.ammo.nuclear,0);assert.equal(p.hull,85);
  assert.ok(g.time>600&&len(p.position)>4.8e6);
  assert.equal(snapshot(g).contacts.length,4);
  for(const target of g.ships.slice(1))target.sensorBlackout=10;
@@ -298,10 +299,11 @@ test('failure runs three seconds of effects and retries each encounter with orig
   const g=page==='outage'?clearFleet():setup();
   g.heist.phase=page;
   const p=g.ships[0];
-  p.ammo.nuclear=2;p.hull=86;
+  const carrier=(page==='signal'?g.heist.reserve:g.ships).find(s=>s.model==='Fast-Burn-Liner');
+  carrier.ammo.nuclear=2;p.hull=86;
   step(g,.05,{player:{proceed:page}});
   const t=g.time;
-  p.ammo.nuclear=0;
+  carrier.ammo.nuclear=0;
   destroy(g,p,'enemy');step(g,.05);
   assert.equal(g.heist.phase,'defeat');
   for(let i=0;i<2;i++)step(g,1,{player:{proceed:'defeat'}});
@@ -314,7 +316,8 @@ test('failure runs three seconds of effects and retries each encounter with orig
   if(phase==='ambush')assert.equal(g.ships[0].throttle,4/12);
   assert.equal(g.heist.phase,phase);
   assert.ok(Math.abs(g.time-t)<.1);
-  assert.equal(g.ships[0].ammo.nuclear,2);
+  assert.equal(g.ships.find(s=>s.id===carrier.id).ammo.nuclear,2);
+  assert.equal(g.ships[0].ammo.nuclear,0);
   assert.equal(g.ships[0].hull,86);
   assert.equal(g.ships[0].destroyed,false);
   assert.ok(Object.values(g.heist.contacts).includes(g.tracks.player));
@@ -459,11 +462,11 @@ test('fast coasting contacts stay steady between 10 Hz sensor samples',()=>{
 });
 
 test('Act 2 counts only active incoming missiles when limiting subsequent salvos',()=>{
- const g=setup(),[player,,,,ship]=g.ships,h=g.heist;
+ const g=setup(),other=g.ships[1],h=g.heist,ship=g.ships.find(s=>s.model==='Fast-Burn-Liner');
  Object.assign(h,{phase:'fight',launcher:ship.id,nextSalvo:0,openingSalvo:false});
  g.tracks[ship.id].position=add(ship.position,[0,0,100000]);
  const incoming=()=>createMissile(g,ship,'emp',ship.forward);
- g.projectiles=[incoming(),incoming(),incoming(),{...incoming(),kind:'missile-debris'},createMissile(g,player,'emp',player.forward)];
+ g.projectiles=[incoming(),incoming(),incoming(),{...incoming(),kind:'missile-debris'},{...createMissile(g,other,'emp',other.forward),targetId:ship.id}];
  assert.equal(hunterCommand(g,ship).launch,false);
  g.projectiles.shift();
  assert.equal(hunterCommand(g,ship).launch,true);

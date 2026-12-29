@@ -1,4 +1,4 @@
-import {penetratingSize} from './fleet.js';
+import {carriesMissiles,missileLoadout,penetratingSize} from './fleet.js';
 import {fragmentVelocity,SHOT_VERSION} from './shot-seed.js';
 import {damageThruster} from './rcs.js';
 import {gunMountLocal} from './ship-geometry.js';
@@ -8,7 +8,7 @@ import {damageSensors} from './sensor-suite.js';
 import {addBreach,damageSystem} from './ship-systems.js';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),unit=a=>scale(a,1/(len(a)||1));
 export const WEAPONS={conventional:{speed:1700,damage:48,radius:240,emp:0},nuclear:{speed:1400,damage:150,radius:2200,emp:1000000},emp:{speed:1900,damage:0,radius:0,emp:1000000}};
-export function initializeCombat(g){g.effects=[];for(const s of g.ships){s.weapons=100;s.missileCooldown=0;s.ammo={conventional:12,nuclear:4,emp:8};s.components=[{id:'sensors',offset:53,radius:20,health:100},{id:'weapons',offset:31,radius:22,health:100},{id:'reactor',offset:-10,radius:24,health:100},{id:'engines',offset:-48,radius:23,health:100}];s.destroyed=false;s.roll=0;}}
+export function initializeCombat(g){g.effects=[];for(const s of g.ships){s.weapons=100;s.missileCooldown=0;s.ammo=missileLoadout(s.model,g.scenario);s.components=[{id:'sensors',offset:53,radius:20,health:100},{id:'weapons',offset:31,radius:22,health:100},{id:'reactor',offset:-10,radius:24,health:100},{id:'engines',offset:-48,radius:23,health:100}];s.destroyed=false;s.roll=0;}}
 const nuclearDuration=8;
 function event(g,type,position,radius,owner,velocity){g.effects.push({id:g.nextId++,type,position:[...position],radius,time:g.time,duration:type==='nuclear'?nuclearDuration:1.5,owner,...(velocity?{velocity:[...velocity],emissionPosition:[...position]}:{})});}
 function impact(g,s,local,radius,owner){event(g,'impact',toWorld(s,local),radius,owner);const e=g.effects.at(-1);e.duration=.32;e.emissionPosition=[...e.position];e.target=s.id;e.localPosition=[...local];e.velocity=[...s.velocity];}
@@ -89,7 +89,19 @@ export function penetrate(g,p,s,before,oldPosition){
  if(s.damage.systems.structure<=0){destroy(g,s,p.owner);return true;}
  return penetration.energy<.5;
 }
-export function launchMissile(g,s,c,aim){const payload=Object.hasOwn(WEAPONS,c.missile)?c.missile:'conventional';if(!c.launch||s.missileCooldown>0||s.weapons<=0||s.ammo[payload]<=0||s.hull<=0||s.blackout>0)return;const w=WEAPONS[payload];const missile=createMissile(g,s,payload,aim);g.projectiles.push(missile);if(g.school&&s.id==='player')g.school.launches++;s.ammo[payload]--;s.missileCooldown=5;s.emittingUntil=g.time+5;return missile;}
+export function launchMissile(g,s,c,aim){
+ // The host checks hardware as well as stock, even for restored matches.
+ if(!c.launch||!carriesMissiles(s.model,g.scenario)||s.missileCooldown>0||s.weapons<=0||s.hull<=0||s.blackout>0)return;
+ const payload=Object.hasOwn(WEAPONS,c.missile)?c.missile:'conventional';
+ if(!(s.ammo[payload]>0))return;
+ const missile=createMissile(g,s,payload,aim);
+ g.projectiles.push(missile);
+ if(g.school&&s.id==='player')g.school.launches++;
+ s.ammo[payload]--;
+ s.missileCooldown=5;
+ s.emittingUntil=g.time+5;
+ return missile;
+}
 export function splitRound(g,p,time=g.time){
  const n=p.fragmentCount;if(n<=1)return [p];p.seed??=(Math.random()*4294967296)>>>0;
  if(p.shotId!==undefined){g.shotSpecs??={};g.shotSpecs[p.shotId]={version:SHOT_VERSION,phase:'fragment',seed:p.seed,shotId:p.shotId,owner:p.owner,size:p.size,count:n,dispersion:p.dispersion,delay:p.delay,firedAt:p.firedAt,origin:p.origin,initialVelocity:p.initialVelocity,launchVelocity:[...p.launchVelocity],time,position:[...p.position],velocity:[...p.velocity],baseId:g.nextId};}

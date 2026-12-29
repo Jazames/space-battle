@@ -7,7 +7,7 @@ import {createSimulationRunner} from '../src/simulation-runner.js';
 import {SnapshotEncoder,SnapshotDecoder} from '../src/snapshot-wire.js';
 import {SnapshotBuffer} from '../src/snapshot-buffer.js';
 
-const models={player:'white-cat',enemy:'Lonestar',guest2:'Black-Cat',guest3:'Fast-Burn-Liner'};
+const models={player:'white-cat',enemy:'Lonestar',guest2:'Heian-Maru',guest3:'Fast-Burn-Liner'};
 const match=()=>createGame('multiplayer',{models});
 
 test('four pilots receive independent sensor tracks, controls and missile locks',()=>{

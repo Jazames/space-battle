@@ -146,9 +146,7 @@ function tick(g,dt,inputs){
    g.heist.nextSalvo=g.time-dt+20;
   }
   if(active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
-   const attacking=g.heist?.phase==='chase'&&s.id==='player';
-   const missile=launchMissile(g,s,c,s.gunDirection);
-   if(attacking&&missile)alertHunters(g,missile.targetId);
+   launchMissile(g,s,c,s.gunDirection);
    // During a fast flyby the previous frame's aim is already stale.
    // Test the actual mount after traversing to this frame's solution.
    const aligned=(c.closePass||c.returnFire)&&g.heist?.phase==='chase'&&s.id!=='player'&&s.gunError<.002&&g.time>=(s.nextVolley??0);

@@ -14,6 +14,11 @@ export const FLEET=ships.map(([id,name,role,path])=>{
  return {id,name,role,url:base+'.glb',image:base+'.png'};
 });
 export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];
+export const carriesMissiles=(model,scenario)=>model==='Lonestar'||model==='Heian-Maru'||model==='Fast-Burn-Liner'||
+ (model==='white-cat'&&scenario==='flight-school');
+export function missileLoadout(model,scenario){
+ return carriesMissiles(model,scenario)?{conventional:12,nuclear:4,emp:8}:{conventional:0,nuclear:0,emp:0};
+}
 export const hasCatHull=model=>model.id==='white-cat'||model.id==='Black-Cat';
 // These AI freighters maintain a steady outbound course under fire.
 export const fliesOutbound=model=>model==='Heian-Maru'||model==='Ice-Tow';

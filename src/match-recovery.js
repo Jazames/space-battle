@@ -1,3 +1,5 @@
+import {carriesMissiles,missileLoadout} from './fleet.js';
+
 // A small first-party cookie points at a local record. Never put SDP, pilot
 // credentials, or the simulation itself in an HTTP request.
 const name='white_cat_match',lifetime=86400;
@@ -41,7 +43,14 @@ export async function loadRecovery(){
   expired.onsuccess=()=>{const c=expired.result;if(c){table.delete(c.primaryKey);c.continue();}};
   return table.get(saved?.key||'');
  });
- if(result?.expires>Date.now()&&result.room===saved?.room&&result.role===saved.role)return result;
+ if(result?.expires>Date.now()&&result.room===saved?.room&&result.role===saved.role){
+  // Older saves gave every model missiles. Preserve spent stock on armed ships.
+  for(const ship of result.game?.ships??[])if(!carriesMissiles(ship.model,result.game.scenario)){
+   ship.ammo=missileLoadout(ship.model,result.game.scenario);
+   ship.missileCooldown=0;
+  }
+  return result;
+ }
  return null;
 }
 export async function saveRecovery(record){

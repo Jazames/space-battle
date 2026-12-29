@@ -73,15 +73,15 @@ test('outside 200 km a dense group sends at most the eight nearest armed allies'
  assert.ok(ships[1].pursuit.dodge,'other hunters still evade');
 });
 
-test('a blocked trigger and switching locks do not call for help, a launched missile does',()=>{
+test('a blocked trigger, switching locks and a missile command from White Cat do not call for help',()=>{
  const {g,player,ships,attack}=encounter(1200000,[100,300,800]);
  player.cooldown=1;
  step(g,.2,{player:attack});
  step(g,.2,{player:{targetId:ships[3].id}});
  assert.ok(ships.every(s=>!s.pursuit.attack&&!s.shotsFired));
  step(g,1/60,{player:{targetId:ships[0].id,launch:true,missile:'conventional'}});
- assert.ok(ships.slice(0,3).every(s=>s.pursuit.attack));
- assert.ok(!ships[3].pursuit.attack);
+ assert.equal(g.projectiles.length,0);
+ assert.ok(ships.every(s=>!s.pursuit.attack));
 });
 
 test('free aim identifies a hunter along the barrel, and return fire requires a firm track',()=>{
