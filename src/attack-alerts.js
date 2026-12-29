@@ -1,10 +1,10 @@
 import {add,scale,len,sub} from './flight.js';
-import {MISSILE_ACCELERATION} from './missiles.js';
+import {missileThrust} from './missile-motor.js';
 
 export function missileTracks(s){
  const gravity=s.own.gravity||[0,0,0];
  return (s.projectiles||[]).filter(p=>p.kind==='missile'&&p.owner!==s.own.id).map(p=>({
-  ...p,firm:true,acceleration:p.burning&&p.forward?add(gravity,scale(p.forward,MISSILE_ACCELERATION)):gravity
+  ...p,firm:true,acceleration:p.burning&&p.forward?add(gravity,scale(p.forward,missileThrust(p.burnRemaining))):gravity
  }));
 }
 

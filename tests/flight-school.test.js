@@ -4,6 +4,7 @@ import {createGame,step,snapshot} from '../src/sim.js';
 import {predictedIntercept,sub,len,dot,unit} from '../src/flight.js';
 import {velocityGoal,angleToGoal} from '../src/tutorial.js';
 import {missileTracks} from '../src/attack-alerts.js';
+import {missileReach} from '../src/missile-motor.js';
 import {playerShot} from '../src/ballistics.js';
 
 test('flight school approaches Saturn outside the rings with a reachable velocity goal',()=>{
@@ -28,7 +29,7 @@ test('practice ships follow a burn, stay in range and keep their identities',()=
  for(let i=0;i<24;i++)step(g,1,{player:{throttle:.2,yaw:i<3?.2:0}});
  assert.ok(len(sub(first.position,p.position))<40000);
  assert.ok(predictedIntercept(p,first).time<5);
- assert.ok(Math.abs(len(sub(second.position,p.position))-24072)<10);
+ assert.ok(Math.abs(len(sub(second.position,p.position))-(120+100*25+missileReach(25)))<10);
  assert.deepEqual(snapshot(g).contacts.map(c=>c.id),['enemy','launcher']);
  step(g,.1,{player:{exercise:'launch',targetId:'launcher',launch:true}});
  assert.equal(snapshot(g).school.launches,1);

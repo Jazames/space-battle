@@ -1,15 +1,21 @@
 import {cylinderInterval} from './damage-geometry.js';
 import {add,sub,scale,dot,len,unit,cross} from './flight.js';
-export const MISSILE_ACCELERATION=7*9.80665,MISSILE_BURN_SECONDS=300,MISSILE_RADIUS=.8;
+import {MISSILE_BURN_SECONDS,missileReach,missileSpeedGain} from './missile-motor.js';
+export {MISSILE_BURN_SECONDS};
+export const MISSILE_RADIUS=.8;
 const C=299792458;
 // Earliest reachable intercept under a constant measured target acceleration.
 // Recomputed during flight; orbit curvature and future maneuvers remain estimates.
 export function interceptSolution(missile,track,gravity=[0,0,0]){
  const r=sub(track.position,missile.position),v=sub(track.velocity,missile.velocity),a=sub(track.acceleration||[0,0,0],gravity),burn=Math.max(0,missile.burnRemaining);
  const displacement=t=>add(r,add(scale(v,t),scale(a,.5*t*t)));
- const reach=t=>MISSILE_ACCELERATION*(t<=burn?.5*t*t:burn*t-.5*burn*burn);
- let previous=0,t=.05;while(t<300&&len(displacement(t))>reach(t)){previous=t;t=t*1.12+.05;}
- if(t>=300)return {time:null,direction:unit(displacement(Math.min(30,len(r)/Math.max(100,len(v)))))};
+ const reach=t=>missileReach(t,burn);
+ const horizon=Math.max(0,MISSILE_BURN_SECONDS-(missile.age??0));
+ let previous=0,t=Math.min(.05,horizon);
+ while(t<horizon&&len(displacement(t))>reach(t)){
+  previous=t;t=Math.min(horizon,t*1.12+.05);
+ }
+ if(!horizon||len(displacement(t))>reach(t))return {time:null,direction:unit(displacement(Math.min(30,len(r)/Math.max(100,len(v)))))};
  for(let i=0;i<35;i++){const mid=(previous+t)/2;if(len(displacement(mid))>reach(mid))previous=mid;else t=mid;}
  return {time:t,direction:unit(displacement(t))};
 }
@@ -26,7 +32,7 @@ function beginEvasion(p,gravity){
 // Both paths share local gravity, so only differences in thrust accumulate.
 function evade(p,dt,gravity,acceleration){
  const e=p.evasion;
- const nominal={position:add(p.position,e.offset),velocity:add(p.velocity,e.drift),burnRemaining:p.burnRemaining};
+ const nominal={age:p.age,position:add(p.position,e.offset),velocity:add(p.velocity,e.drift),burnRemaining:p.burnRemaining};
  const direction=p.track&&p.lock?interceptSolution(nominal,p.track,gravity).direction:[0,0,0];
  const delta=scale(sub(direction,e.direction),acceleration);
  e.offset=add(e.offset,add(scale(e.drift,dt),scale(delta,.5*dt*dt)));
@@ -36,7 +42,7 @@ function evade(p,dt,gravity,acceleration){
 }
 export function missileAcceleration(g,p,dt,gravity){
  observe(g,p);p.burning=false;
- if(p.burnRemaining<=1e-9){p.burnRemaining=0;p.guidance='coasting';return [0,0,0];}
+ if(p.burnRemaining<=1e-9||p.age>=MISSILE_BURN_SECONDS){p.burnRemaining=0;p.guidance='coasting';return [0,0,0];}
  // React to any received muzzle flash from the target. The launcher's
  // intended aim and the round's direction are unavailable to the seeker.
  for(const pulse of p.practice?[]:g.weaponSignals||[]){
@@ -45,7 +51,7 @@ export function missileAcceleration(g,p,dt,gravity){
   p.seenFire.push(pulse.id);
   if(!p.evasion)beginEvasion(p,gravity);
  }
- const burn=Math.min(dt,p.burnRemaining),acceleration=MISSILE_ACCELERATION*burn/dt;
+ const burn=Math.min(dt,p.burnRemaining,MISSILE_BURN_SECONDS-p.age),acceleration=missileSpeedGain(burn,p.burnRemaining)/dt;
  let direction;
  if(p.evasion){
   direction=evade(p,dt,gravity,acceleration);p.guidance='evading';
@@ -53,7 +59,8 @@ export function missileAcceleration(g,p,dt,gravity){
   const solution=interceptSolution(p,p.track,gravity);
   direction=solution.direction;p.interceptTime=solution.time;p.guidance='intercept';
  }else{p.guidance='lost-lock';return [0,0,0];}
- p.burnRemaining=Math.max(0,p.burnRemaining-burn);p.burning=burn>0;p.forward=unit(direction);
+ p.burnRemaining=p.burnRemaining>burn+1e-9?p.burnRemaining-burn:0;
+ p.burning=p.burnRemaining>0;p.forward=unit(direction);
  if(!p.burnRemaining)p.guidance='coasting';
  return scale(p.forward,acceleration);
 }

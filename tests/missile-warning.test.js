@@ -22,7 +22,9 @@ test('combat selects the nearest hostile missile and solves its intercept',()=>{
  const aim=hud.aim(s);
  assert.ok(aim.locked&&aim.range>0);
  assert.equal(aim.target.kind,'missile');
- assert.ok(aim.target.acceleration[2]<-60);
+ assert.ok(Math.abs(aim.target.acceleration[2]+20*9.80665-o.gravity[2])<1e-6);
+ s.projectiles[2].burnRemaining=150;
+ assert.ok(Math.abs(firstThreat(s).acceleration[2]+24*9.80665-o.gravity[2])<1e-6);
 });
 test('a missile takes priority over a brief railgun pulse until it clears',()=>{
  const nodes={attackFrame:{},missileWarning:{},railgunWarning:{}};

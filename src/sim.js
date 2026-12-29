@@ -286,7 +286,8 @@ function projectileStep(g,dt,old,gravityStart,gravityEnd){
   let hit=false;
   for(const target of shipsFor(p)){if(p.kind==='missile-debris'||target.id===p.owner||target.hull<=0)continue;if(sweptNearShip(before,p.position,old[target.id],target.position,target.radius)){hit=penetrate(g,p,target,before,old[target.id]);if(hit)break;}}
   if(hit||p.position[0]**2+p.position[1]**2+p.position[2]**2<g.environment.radius**2)continue;
-  if(p.age>(p.kind==='missile'||p.kind==='missile-debris'?MISSILE_BURN_SECONDS+60:(p.lifetime||35)))continue;
+  const missile=p.kind==='missile'||p.kind==='missile-debris';
+  if(missile?p.age>=MISSILE_BURN_SECONDS-1e-9:p.age>(p.lifetime||35))continue;
   if(p.kind==='round'&&p.age+1e-9>=p.delay)kept.push(...splitRound(g,p));else kept.push(p);
  }
  if(cloudData&&g.time>=(g.nextRetirementCheck||0)){

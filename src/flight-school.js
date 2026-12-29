@@ -1,9 +1,10 @@
 import {add,sub,scale,unit,cross} from './flight.js';
-import {createMissile,MISSILE_ACCELERATION} from './missiles.js';
+import {createMissile} from './missiles.js';
+import {missileReach} from './missile-motor.js';
 
 // Match the chosen station to the conventional missile's ejection speed,
 // launcher offset and powered flight when the player holds a steady coast.
-const launchRange=120+100*25+.5*MISSILE_ACCELERATION*25**2;
+const launchRange=120+100*25+missileReach(25);
 const approach=[-1,0,0],skyUp=[0,0,1];
 export function schoolFormation(ships){
  const [player,first]=ships;

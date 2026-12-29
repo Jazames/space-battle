@@ -1,8 +1,46 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createGame,step} from '../src/sim.js';import {createMissile,missileAcceleration,interceptSolution,missileHitTime,MISSILE_ACCELERATION} from '../src/missiles.js';import {len,dot,sub,scale,add} from '../src/flight.js';
+import {createGame,step} from '../src/sim.js';import {createMissile,missileAcceleration,interceptSolution,missileHitTime} from '../src/missiles.js';import {len,dot,sub,scale,add} from '../src/flight.js';
+import {STANDARD_GRAVITY as G} from '../src/crew.js';
+import {missileThrust,missileReach,missileSpeedGain} from '../src/missile-motor.js';
+import {retirementTargets} from '../src/projectile-clouds.js';
 function fixture(payload='conventional'){const g=createGame(),s=g.ships[0],p=createMissile(g,s,payload,[0,0,1]);return {g,s,p};}
-test('accelerating intercept leads a moving target',()=>{const m={position:[0,0,0],velocity:[0,0,0],burnRemaining:45},t={position:[10000,0,0],velocity:[0,100,0],acceleration:[0,0,0]},solution=interceptSolution(m,t);assert.ok(solution.time>0);assert.ok(solution.direction[1]>0);const hit=scale(solution.direction,.5*MISSILE_ACCELERATION*solution.time**2),target=add(t.position,scale(t.velocity,solution.time));assert.ok(len(sub(hit,target))<.001);});
-test('missile burn is exactly 300 powered seconds at 7 g then coasts',()=>{const {g,p}=fixture();g.history=[];let impulse=0;for(let i=0;i<3000;i++){const a=missileAcceleration(g,p,.1,[0,0,0]);assert.ok(Math.abs(len(a)-MISSILE_ACCELERATION)<1e-6);impulse+=len(a)*.1;}assert.ok(Math.abs(impulse-300*MISSILE_ACCELERATION)<1e-6);assert.ok(p.burnRemaining<1e-9);assert.ok(len(missileAcceleration(g,p,.1,[0,0,0]))<1e-6);assert.equal(p.burning,false);});
+test('accelerating intercept leads a moving target',()=>{const m={position:[0,0,0],velocity:[0,0,0],burnRemaining:45},t={position:[10000,0,0],velocity:[0,100,0],acceleration:[0,0,0]},solution=interceptSolution(m,t);assert.ok(solution.time>0);assert.ok(solution.direction[1]>0);const hit=scale(solution.direction,missileReach(solution.time,m.burnRemaining)),target=add(t.position,scale(t.velocity,solution.time));assert.ok(len(sub(hit,target))<.001);});
+test('five minutes of constant thrust gives 20, 24 and 30 g as fuel burns',()=>{
+ assert.ok(Math.abs(missileThrust(300)/G-20)<1e-10);
+ assert.ok(Math.abs(missileThrust(150)/G-24)<1e-10);
+ assert.ok(Math.abs(missileThrust(0)/G-30)<1e-10);
+ const {g,p}=fixture();g.history=[];
+ let speed=0,travel=0,last=0;
+ for(let i=0;i<3000;i++){
+  const a=len(missileAcceleration(g,p,.1,[0,0,0]));
+  assert.ok(a>last&&a<=30*G);last=a;
+  travel+=speed*.1+.005*a;speed+=a*.1;
+  if(i===249)assert.ok(Math.abs(travel-missileReach(25))<.1);
+ }
+ assert.ok(Math.abs(speed-30*G*600*Math.log(1.5))<1e-5);
+ assert.ok(Math.abs(travel-missileReach(300))<.1);
+ assert.equal(p.burnRemaining,0);assert.equal(p.burning,false);
+ assert.equal(len(missileAcceleration(g,p,.1,[0,0,0])),0);
+});
+test('the final fraction of a burn conserves impulse and flight ends at five minutes',()=>{
+ const {g,p}=fixture();
+ p.burnRemaining=.002;
+ const a=missileAcceleration(g,p,.01,[0,0,0]);
+ assert.ok(Math.abs(len(a)*.01-missileSpeedGain(.002,.002))<1e-9);
+ assert.equal(p.burnRemaining,0);
+ p.age=299.975;p.burnRemaining=5;
+ g.projectiles=[p];
+ assert.equal(retirementTargets(g).at(-1).reachAcceleration,30*G);
+ step(g,1/60);assert.ok(g.projectiles.includes(p));
+ step(g,1/60);assert.ok(!g.projectiles.includes(p));
+});
+test('guidance considers intercepts close to the flight deadline',()=>{
+ const m={position:[0,0,0],velocity:[0,0,0],burnRemaining:300,age:0};
+ const t={position:[missileReach(299),0,0],velocity:[0,0,0]};
+ assert.ok(Math.abs(interceptSolution(m,t).time-299)<1e-6);
+ m.age=2;
+ assert.equal(interceptSolution(m,t).time,null);
+});
 test('all seekers dodge any shot from their target by 1 km relative to normal powered guidance',()=>{
  const {g,s,p}=fixture();
  g.history=[];g.time=1;
@@ -20,12 +58,14 @@ test('all seekers dodge any shot from their target by 1 km relative to normal po
  for(const m of [p,second]){
   const normal=structuredClone(m);
   for(let i=0;i<480;i++){
+   assert.ok(len(sub(m.position,normal.position))<1000,'dodge should end on the first tick past 1 km');
    advance(m,[signal]);advance(normal,[]);
    assert.equal(m.guidance,'evading');
    if(!m.evasion)break;
   }
   const gap=len(sub(m.position,normal.position));
-  assert.ok(gap>=1000&&gap<1010,'separation '+gap);
+  const relativeStep=len(sub(m.velocity,normal.velocity))*dt+30*G*dt*dt;
+  assert.ok(gap>=1000&&gap<=1000+relativeStep,'separation '+gap);
   assert.equal(m.burnRemaining,normal.burnRemaining);
   advance(m,[signal]);assert.equal(m.guidance,'intercept');
   assert.deepEqual(m.seenFire,[99]);
