@@ -28,9 +28,9 @@ function observation(g,id,time){
 export function updateSensors(g,dt){
  for(const own of g.ships){
   const formation=g.heist||g.school;
-  const targets=formation&&own.id==='player'?g.ships.slice(1):[g.ships.find(s=>s.id!==own.id)];
+  const targets=g.rivals?g.ships.filter(s=>s!==own):formation&&own.id==='player'?g.ships.slice(1):[g.ships.find(s=>s.id!==own.id)];
   for(const target of targets){
-  const tr=formation&&own.id==='player'?formation.contacts[target.id]:g.tracks[own.id];
+  const tr=g.rivals?g.rivals[own.id][target.id]:formation&&own.id==='player'?formation.contacts[target.id]:g.tracks[own.id];
   if(tr.destroyed||own.behindSedna||target.behindSedna)continue;
   // After the explosion ends, the match can confirm the result even if
   // onboard instruments never recover. Do not send a fresh sensor reading.
@@ -60,7 +60,7 @@ export function updateSensors(g,dt){
   tr.acquisitionEvidence??=tr.firm?1:0;
   tr.acquisitionEvidence=plume?1:Math.max(0,Math.min(1,tr.acquisitionEvidence+(continuing?0:available?dt*coverage.quality*strength/(1+(distance/40000)**2):-dt*.8)));
   const acquire=seen&&tr.acquisitionEvidence>=.6;
-  const ready=plume||available&&coverage.instruments.some(i=>g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)));
+  const ready=plume||available&&coverage.instruments.some(i=>(g.rivals&&i.lastSample===g.time)||g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)));
   if(ready&&acquire){
    for(const i of coverage.instruments)if(g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)))i.lastSample=g.time;
    tr.bearing=sub(seen.position,own.position).map(v=>v/(len(sub(seen.position,own.position))||1));tr.rangeKnown=coverage.ranging;

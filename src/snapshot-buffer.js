@@ -38,6 +38,11 @@ export class SnapshotBuffer{
    move(s.own,a.snapshot.own,b?.snapshot.own);
    const sameTrack=(x,y)=>x&&y&&x.id===y.id&&x.destroyed===y.destroyed&&x.firm===y.firm&&x.estimated===y.estimated&&x.rangeKnown===y.rangeKnown;
    if(!b||sameTrack(s.contact,a.snapshot.contact)&&sameTrack(s.contact,b.snapshot.contact))move(s.contact,a.snapshot.contact,b?.snapshot.contact);
+   for(const contact of s.contacts||[]){
+    if(contact.id===s.contact.id)continue;
+    const old=a.snapshot.contacts?.find(t=>t.id===contact.id),next=b?.snapshot.contacts?.find(t=>t.id===contact.id);
+    if(!b||sameTrack(contact,old)&&sameTrack(contact,next))move(contact,old,next);
+   }
    for(const p of s.projectiles||[]){const old=a.snapshot.projectiles?.find(x=>x.id===p.id),next=b?.snapshot.projectiles?.find(x=>x.id===p.id);if(!b||old&&next)move(p,old,next);}
   }
   // Keep authoritative time for events/cooldowns; expose the movement timestamp
@@ -45,6 +50,7 @@ export class SnapshotBuffer{
   s.renderTime=blackout?s.time:b?a.snapshot.time+(b.snapshot.time-a.snapshot.time)*alpha:s.time+extrapolation;
   if(vector(s.own?.position)&&vector(s.contact?.position))s.range=Math.hypot(...s.contact.position.map((x,i)=>x-s.own.position[i]));
   if(vector(s.own?.velocity)&&vector(s.contact?.velocity))s.relativeSpeed=Math.hypot(...s.contact.velocity.map((x,i)=>x-s.own.velocity[i]));
-  s.ships=[s.own,s.contact];s.contacts=[s.contact];return s;
+  s.contacts=(s.contacts||[s.contact]).map(t=>t.id===s.contact.id?s.contact:t);
+  s.ships=[s.own,...s.contacts];return s;
  }
 }

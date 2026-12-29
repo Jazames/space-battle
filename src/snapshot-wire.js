@@ -25,9 +25,15 @@ function cloneState(value,depth=0,budget={n:0}){
 function pack(snapshot){
  // Descriptors and active indices delta independently; positions come from replay.
  const flights=snapshot.shotFlights||{};
- return cloneState({...snapshot,projectiles:(snapshot.projectiles||[]).filter(p=>!Object.hasOwn(flights,String(p.shotId)))});
+ const others=snapshot.contacts?.filter(t=>t.id!==snapshot.contact.id);
+ return cloneState({...snapshot,...(others?.length?{others,selectedIndex:snapshot.contacts.findIndex(t=>t.id===snapshot.contact.id)}:{}),projectiles:(snapshot.projectiles||[]).filter(p=>!Object.hasOwn(flights,String(p.shotId)))});
 }
-function unpack(s){s.ships=[s.own,s.contact];s.contacts=[s.contact];return s;}
+function unpack(s){
+ s.contacts=s.others||[];
+ s.contacts.splice(s.selectedIndex??0,0,s.contact);
+ delete s.others;delete s.selectedIndex;
+ s.ships=[s.own,...s.contacts];return s;
+}
 function equal(a,b){
  if(a===b)return true;
  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;

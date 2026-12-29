@@ -35,7 +35,19 @@ export function createGame(scenario='training',options={}){
  if(heist)options={body:'Sedna',altitudeKm:100};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
- const ships=['player','enemy'].map((id,i)=>({id,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],name:i?'Opponent':'White Cat',position:rotate([0,r,i*(scenario==='dogfight'?PROJECTILE_SPEED*20:30000)]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0]),hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,empCooldown:0,thrust:0,emittingUntil:5,radius:65}));
+ const pilots=['player','enemy'];
+ if(scenario==='multiplayer')for(const id of ['guest2','guest3'])if(options.models?.[id])pilots.push(id);
+ const ships=pilots.map((id,i)=>({id,centerOfMass:[...WHITE_CAT_CENTER_OF_MASS],name:i?'Opponent':'White Cat',position:rotate([0,r,i*(scenario==='dogfight'?PROJECTILE_SPEED*20:30000)]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0]),hull:100,sensors:100,engines:100,strain:0,blackout:0,sensorBlackout:0,cooldown:0,empCooldown:0,thrust:0,emittingUntil:5,radius:65}));
+ // Space pilots evenly around a circle tangent to the orbit. Adjacent
+ // ships start 30 km apart, just as in a two-pilot match.
+ const group=pilots.length>2;
+ if(group){
+  const radius=15000/Math.sin(Math.PI/pilots.length);
+  for(const [i,s] of ships.entries()){
+   const angle=i*2*Math.PI/pilots.length;
+   s.position=rotate([radius*Math.sin(angle),r,-radius*Math.cos(angle)]);
+  }
+ }
  for(const ship of ships){
   const model=shipModel(options.models?.[ship.id]);
   ship.model=model.id;ship.name=model.name;
@@ -47,9 +59,26 @@ export function createGame(scenario='training',options={}){
  for(const s of ships){
   const other=ships.find(t=>t!==s);
   const outbound=s.id==='enemy'&&aiScenarios.has(scenario)&&fliesOutbound(s.model);
-  initializeFlight(s,s.schoolForward??(outbound?sub(s.position,other.position):sub(other.position,s.position)));
+  initializeFlight(s,group?sub(rotate([0,r,0]),s.position):s.schoolForward??(outbound?sub(s.position,other.position):sub(other.position,s.position)));
  }
- for(const s of ships){const t=ships.find(t=>t!==s);s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];g.tracks[s.id]={model:t.model,position:[...t.position],velocity:[...t.velocity],acceleration:gravity(t.position,environment.mu,environment.gravityContext),centerOfMass:[...t.centerOfMass],forward:[...t.forward],up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0};}
+ for(const s of ships){
+  s.orbitMu=environment.mu;s.gravityContext=environment.gravityContext;
+  s.gravity=gravity(s.position,environment.mu,s.gravityContext);s.acceleration=[...s.gravity];
+ }
+ if(group)g.rivals={};
+ for(const s of ships){
+  const tracks={};
+  for(const t of ships)if(t!==s){
+   tracks[t.id]={
+    ...(group?{id:t.id,name:t.name}:{}),model:t.model,position:[...t.position],velocity:[...t.velocity],
+    acceleration:[...t.gravity],centerOfMass:[...t.centerOfMass],forward:[...t.forward],
+    up:[...t.up],time:0,uncertainty:1,estimateAge:0,firm:true,hull:100,thrust:0
+   };
+   if(!group)break;
+  }
+  if(group)g.rivals[s.id]=tracks;
+  g.tracks[s.id]=Object.values(tracks)[0];
+ }
  if(scenario==='dogfight')for(const s of ships){s.throttle=.15;s.thrust=MAX_FUSION_ACCELERATION*.15;s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);const other=ships.find(t=>t!==s);g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;}
  if(school)beginSchool(g);
  if(heist)startHeist(g);
@@ -98,6 +127,11 @@ function tick(g,dt,inputs){
  const gravityStart=prepareGravity(gravityContext),gravityEnd=prepareGravity(gravityContext,dt);
  const old=Object.fromEntries(g.ships.map(s=>[s.id,[...s.position]]));
  for(const s of g.ships){
+  if(g.rivals){
+   const tracks=g.rivals[s.id],id=inputs[s.id]?.targetId;
+   if(Object.hasOwn(tracks,id)&&!tracks[id].destroyed)g.tracks[s.id]=tracks[id];
+   if(g.tracks[s.id].destroyed)g.tracks[s.id]=Object.values(tracks).find(t=>!t.destroyed)??g.tracks[s.id];
+  }
   const active=g.heist?.phase!=='defeat'&&s.hull>0&&(!!g.heist||!(g.tracks[s.id].destroyed||(g.tracks[s.id].firm&&g.tracks[s.id].hull<=0)));
   let c=active?(inputs[s.id]||g.commands[s.id]||{}):{throttle:0};
   if(g.school&&s.id==='player'&&active)c=player;
@@ -274,7 +308,7 @@ export function snapshot(g,viewer='player'){
  const velocity=elapsed?add(tr.velocity,scale(a,elapsed)):[...tr.velocity];
  return {id:target.id,model:target.model,name:target.name,position,velocity,acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  };
- const contact=asContact(tr),contacts=g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):[contact];
+ const contact=asContact(tr),contacts=g.rivals?Object.values(g.rivals[own.id]).map(asContact):g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):[contact];
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const projectiles=observedProjectiles(g,own);
  const missileDetections=new Map();for(const p of own.sensorSuite?.bearingContacts||[])if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:true});for(const p of projectiles)if(p.kind==='missile'&&p.owner!==own.id)missileDetections.set(p.id,{id:p.id,bearingOnly:false});
@@ -295,7 +329,7 @@ export function snapshot(g,viewer='player'){
   flight.checkpoint=checkpoint;
  }
  for(const id of Object.keys(checkpoints))if(!shotFlights[id])delete checkpoints[id];
- const knownDestroyed=tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
+ const knownDestroyed=g.rivals?contacts.every(t=>t.destroyed):tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
  return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileLoad(g.projectiles)}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings:[...missileDetections.values()],railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=incoming.filter(p=>p.shotId===a.id).sort((x,y)=>x.closestApproach-y.closestApproach)[0];return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,projectiles:displayProjectiles(projectiles).map(p=>({id:p.id,shotId:p.shotId,kind:p.kind,payload:p.payload,owner:p.owner,...(p.kind==='missile'&&p.owner===own.id?{targetId:p.targetId}:{}),forward:p.forward,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity],estimated:!!p.estimated,observationTime:p.observationTime})),incoming,range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }

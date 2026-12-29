@@ -23,7 +23,7 @@ export function destroy(g,s,owner){if(s.destroyed)return;s.destroyed=true;s.hull
  // Only an actual destruction schedules a notice, never a lost sensor track.
  g.matchNotices??={};
  g.matchNotices[s.id]={time:g.time+nuclearDuration,position:[...s.position]};
- blast(g,s.position,'nuclear',s.id,s);g.status=g.ships.every(v=>v.destroyed)?'draw':g.ships[0].destroyed?'defeat':'victory';}
+ blast(g,s.position,'nuclear',s.id,s);g.status=g.ships.every(v=>v.destroyed)?'draw':g.ships[0].destroyed?'defeat':g.rivals&&g.ships.slice(1).some(s=>!s.destroyed)?'active':'victory';}
 export function penetrate(g,p,s,before,oldPosition){
  // Apply armor only at this contact. Keep the original projectile intact
  // for replay and for any other ship it encounters.
