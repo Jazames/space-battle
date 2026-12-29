@@ -4,6 +4,6 @@ export class SimulationClient{
   if(this.worker){this.worker.onmessage=({data})=>{if(data.generation!==this.generation)return;this.busy=false;if(data.error){onError(data.error);return;}onResult(data);};this.worker.onerror=e=>{this.busy=false;onError(e.message||'Simulation worker failed');};}
  }
  reset(game){this.generation++;this.busy=false;this.pendingGame=game;}
- advance(dt,inputs,difficulty,includeGuest){if(!this.worker||this.busy)return false;this.busy=true;const message={generation:this.generation,dt,inputs,difficulty,includeGuest};if(this.pendingGame){message.game=this.pendingGame;this.pendingGame=null;}this.worker.postMessage(message);return true;}
+ advance(dt,inputs,difficulty,includeGuest,checkpoint=false){if(!this.worker||this.busy)return false;this.busy=true;const message={generation:this.generation,dt,inputs,difficulty,includeGuest,checkpoint};if(this.pendingGame){message.game=this.pendingGame;this.pendingGame=null;}this.worker.postMessage(message);return true;}
  dispose(){this.worker?.terminate();this.worker=null;}
 }

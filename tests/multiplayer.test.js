@@ -63,3 +63,17 @@ test('a lost target does not freeze a surviving pilot or end a free-for-all earl
  for(let i=0;i<9;i++)step(g,1);
  assert.equal(snapshot(g).status,'victory');
 });
+
+test('only the host gets a resumable checkpoint and ship tracks retain identity',()=>{
+ const run=createSimulationRunner(),original=match();
+ const result=run({generation:1,game:original,dt:.1,includeGuest:['guest2'],checkpoint:true,
+  inputs:{guest2:{targetId:'guest3',launch:true,missile:'conventional'}}});
+ const restored=structuredClone(result.checkpoint);
+ assert.equal(restored.tracks.guest2,restored.rivals.guest2.guest3);
+ assert.equal(restored.projectiles[0].targetId,'guest3');
+ assert.equal(result.guests.guest2.checkpoint,undefined);
+ const after=run({generation:1,dt:.1});
+ const resumed=createSimulationRunner()({generation:2,game:restored,dt:.1});
+ assert.deepEqual(after.own,resumed.own);
+ assert.equal(after.checkpoint,undefined);
+});
