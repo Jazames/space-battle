@@ -36,6 +36,7 @@
 #combat .weapon-dock :is(button,select,input,output){margin:3px 0 0;padding:5px 8px;font:12px system-ui;height:28px;border-radius:3px}
 #combat .weapon-dock label{font-size:11px;min-width:0}
 #combat .weapon-dock output{display:block;padding-left:0}
+#combat .missile-row[hidden]{display:none}
 #combat .missile-row{grid-column:1/-1;margin:0;align-items:center;flex-wrap:nowrap}
 #combat .missile-row label{display:flex;align-items:center;gap:12px}
 #combat .missile-row select{width:auto}

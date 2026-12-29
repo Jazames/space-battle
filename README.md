@@ -32,7 +32,7 @@ Publish `dist/` to GitHub Pages or another static host. Relative asset paths sup
 - The combat mouse wheel adjusts dispersion, the pattern diameter at intercept. The default is 300 m and the minimum setting is 100 m. The gun uses a fixed 120 mrad half-angle. Wider shots break up earlier and narrower shots stay intact longer. The dock shows the automatic delay in seconds. The gun recalculates it as the locked target or nearest contact to the cursor moves. At less than about 415 m of shot travel, even immediate breakup produces a pattern smaller than 100 m. V cycles fine, moderate, and coarse fragmentation. G launches the selected missile. F is unbound.
 - A/D: yaw left/right. W/S: pitch up/down. Q/E: roll. Steering always follows the forward pilot view.
 - Left Shift increases throttle and Z reduces it. A full sweep takes seven seconds. Release to hold the setting. X cuts thrust immediately.
-- Right-drag either external view to orbit. Left-click a contact to lock, then press G to launch the selected missile. R resets the map angle. P pauses local or host games.
+- Right-drag either external view to orbit. On ships with missiles, left-click a contact to lock, then press G to launch the selected payload. R resets the map angle. P pauses local or host games.
 - Options lets you remap keyboard controls, swap left and right mouse actions, invert either Y axis and reset controls without changing volume or difficulty.
 - Click the crew strain readout at bottom right for detailed vitals. High strain flashes, then pilot vision blurs and darkens. Each crew member has independent exposure and recovery state; this is a gameplay model.
 
@@ -214,7 +214,7 @@ Novice and Easy use Fine fragments until a fresh, ranged observation shows the o
 
 Detected shots within 1.25 seconds of one another form a volley. Fragments from one shot count once. Short flight times, thrust limits and crew strain can prevent a full dodge. Heian Maru and Ice-Tow retain their straight outbound flight on every level.
 
-Only Lonestar Security, Heian Maru and the Fast-Burn Liner carry missiles. White Cat has a practice launcher in Flight School. Only Lonestar Security launches missiles automatically in Dogfight. Medium uses the normal cooldown. Hard schedules a salvo of one to four conventional missiles at the start and every three minutes thereafter. Each launch still requires a firm track, available ammunition and a ready launcher. Manual controls are unchanged.
+Only Lonestar Security, Heian Maru and the Fast-Burn Liner carry missiles. White Cat has a practice launcher in Flight School. The ship pickers identify missile carriers, and the cockpit shows payload and launch controls only when a launcher is fitted. Only Lonestar Security launches missiles automatically in Dogfight. Medium uses the normal cooldown. Hard schedules a salvo of one to four conventional missiles at the start and every three minutes thereafter. Each launch still requires a firm track, available ammunition and a ready launcher. Manual controls are unchanged.
 
 Run `node scripts/playtest.js` for seeded AI matches. Two Novice pilots will wait for one another to shoot.
 

@@ -1,4 +1,4 @@
-import {FLEET,shipModel} from './fleet.js';
+import {FLEET,carriesMissiles,shipModel} from './fleet.js';
 function fleetPicker(menu){
  const choices=FLEET.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('');
  let saved={};
@@ -14,12 +14,17 @@ function fleetPicker(menu){
    const ship=selection[side],panel=selector.parentElement;
    selector.value=ship.id;
    panel.querySelector('img').src=ship.image;
-   panel.querySelector('small').textContent=ship.id==='Lonestar'?'Intercepts missiles within 1 km · Moderate fragments count as fine':ship.role;
+   const armament=carriesMissiles(ship.id)?'Railgun + missiles':'Railgun only';
+   const role=ship.id==='Lonestar'?'Intercepts missiles within 1 km · Moderate fragments count as fine':ship.role;
+   panel.querySelector('small').textContent=armament+' · '+role;
   }
   remote.value=selection.player.id;
  }
  for(const selector of [player,opponent,remote]){
   selector.innerHTML=choices;
+  if(selector===remote)for(const option of remote.options){
+   if(carriesMissiles(option.value))option.textContent+=' · Missiles';
+  }
   selector.onchange=()=>{
    selection[selector===opponent?'opponent':'player']=shipModel(selector.value);
    refresh();
