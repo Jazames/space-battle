@@ -1,5 +1,9 @@
 import {projectileIndex} from './projectile-index.js';
-const capture=p=>({id:p.id,shotId:p.shotId,fragmentIndex:p.fragmentIndex,kind:p.kind,visual:p.visual,owner:p.owner,payload:p.payload,size:p.size,forward:p.forward?[...p.forward]:undefined,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity]});
+function capture(p){
+ const sample={id:p.id,shotId:p.shotId,fragmentIndex:p.fragmentIndex,kind:p.kind,visual:p.visual,owner:p.owner,payload:p.payload,size:p.size,forward:p.forward?[...p.forward]:undefined,burning:p.burning,burnRemaining:p.burnRemaining,guidance:p.guidance,position:[...p.position],velocity:[...p.velocity]};
+ if(p.kind==='missile')sample.targetId=p.targetId;
+ return sample;
+}
 export function captureProjectiles(g){
  if(g.optimizations===false)return g.projectiles.map(capture);
  const index=projectileIndex(g.projectiles),out=[];

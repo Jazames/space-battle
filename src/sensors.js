@@ -92,7 +92,7 @@ export function updateSensors(g,dt){
 
 export function signalArrived(now,observer,signal){return now-signal.time>=len(sub(signal.emissionPosition||signal.position,observer))/C;}
 export function recordProjectiles(g){g.projectileHistory??=[];g.projectileHistory.push({time:g.time,projectiles:captureProjectiles(g)});let horizon=.1;for(const ship of g.ships)for(const p of g.projectileHistory.at(-1).projectiles)horizon=Math.max(horizon,Math.min(2,(Math.hypot(ship.position[0]-p.position[0],ship.position[1]-p.position[1],ship.position[2]-p.position[2])+(p.cloudRadius||0))/C+.05));while(g.projectileHistory.length>2&&g.projectileHistory[1].time<g.time-horizon)g.projectileHistory.shift();}
-export function observedProjectiles(g,own,displayOnly=false){
+export function observedProjectiles(g,own,displayOnly=false,missileWarnings){
  const ownRounds=[];
  for(const c of projectileIndex(g.projectiles).batches){
   if(c.shards[0].owner!==own.id)continue;
@@ -120,10 +120,20 @@ export function observedProjectiles(g,own,displayOnly=false){
   const camera=coverage.instruments.find(i=>(i.band.startsWith('visible')||i.band.endsWith('-ir'))&&(used.get(i.id)||0)<Math.floor(i.capacity*sensorOperatingQuality(own,i)));
   if(camera){used.set(camera.id,(used.get(camera.id)||0)+1);const direction=sub(p.position,own.position),distance=len(direction)||1;bearingContacts.push({id:p.id,kind:p.kind,owner:p.owner,bearing:scale(direction,1/distance),observationTime:frame.time,instrument:camera.id,quality:sensorOperatingQuality(own,camera)});}
   if(camera)remaining=remaining.filter(i=>(used.get(i.id)||0)<capacities.get(i.id));
-  if(!coverage.ranging)continue;const channel=coverage.instruments.find(i=>i.ranging&&(used.get(i.id)||0)<Math.floor(i.capacity*sensorOperatingQuality(own,i)));if(!channel)continue;
+  const channel=coverage.ranging&&coverage.instruments.find(i=>i.ranging&&(used.get(i.id)||0)<Math.floor(i.capacity*sensorOperatingQuality(own,i)));
+  // Only a received measurement can trip the alarm. Keep the missile's
+  // intended target in simulation history, out of other pilots' tracks.
+  if((channel||camera)&&p.kind==='missile'&&(p.targetId==null||p.targetId===own.id)){
+   missileWarnings?.push({id:p.id,bearingOnly:!channel});
+  }
+  if(!channel)continue;
   used.set(channel.id,(used.get(channel.id)||0)+1);
   remaining=remaining.filter(i=>(used.get(i.id)||0)<capacities.get(i.id));
-  for(const sample of p.samples||[p])seen.push({...sample,cloudRadius:p.cloudRadius||0,sensorBand:channel.band,rangeKnown:coverage.ranging,position:add(sample.position,scale(sample.velocity,g.time-frame.time)),observationTime:frame.time,estimated:true});
+  for(const sample of p.samples||[p]){
+   const reading={...sample,cloudRadius:p.cloudRadius||0,sensorBand:channel.band,rangeKnown:coverage.ranging,position:add(sample.position,scale(sample.velocity,g.time-frame.time)),observationTime:frame.time,estimated:true};
+   if(sample.kind==='missile')delete reading.targetId;
+   seen.push(reading);
+  }
  }
  if(own.sensorSuite){own.sensorSuite.bearingContacts=bearingContacts;own.sensorSuite.activeTracks=new Set([...seen,...bearingContacts].map(p=>p.id)).size+(g.tracks?.[own.id]?.firm?1:0);}
  return [...ownRounds,...seen];

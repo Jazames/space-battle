@@ -16,6 +16,7 @@ test('combat selects the nearest hostile missile and solves its intercept',()=>{
  const s=snapshot(createGame()),o=s.own;
  const missile=(id,range,owner='enemy')=>({id,owner,kind:'missile',burning:true,forward:[0,0,-1],position:o.position.map((v,i)=>v+(i===2?range:0)),velocity:o.velocity});
  s.projectiles=[missile(1,10,o.id),missile(2,9000),missile(3,3000)];
+ s.missileWarnings=[{id:2},{id:3}];
  assert.equal(firstThreat(s).id,3);
  const hud=createGunneryHUD({getContext(){}},{});
  hud.select(3);
@@ -25,6 +26,23 @@ test('combat selects the nearest hostile missile and solves its intercept',()=>{
  assert.ok(Math.abs(aim.target.acceleration[2]+20*9.80665-o.gravity[2])<1e-6);
  s.projectiles[2].burnRemaining=150;
  assert.ok(Math.abs(firstThreat(s).acceleration[2]+24*9.80665-o.gravity[2])<1e-6);
+});
+test('other pilots can see a missile without receiving its target or an incoming warning',()=>{
+ const g=createGame('multiplayer',{models:{guest2:'Heian-Maru'}}),o=g.ships[0];
+ const missile=(id,targetId,range)=>({id,targetId,owner:'enemy',kind:'missile',burning:true,
+  position:o.position.map((v,i)=>i===2?v+range:v),velocity:o.velocity,forward:[0,0,-1]});
+ g.projectiles=[missile(31,'guest2',1000),missile(32,o.id,2000)];
+ recordProjectiles(g);g.time=.1;
+ const s=snapshot(g);
+ assert.deepEqual(s.missileWarnings,[{id:32,bearingOnly:false}]);
+ assert.equal(firstThreat(s).id,32);
+ assert.deepEqual(missileTracks(s).map(p=>p.id),[31,32]);
+ assert.ok(s.projectiles.every(p=>p.targetId===undefined));
+ assert.deepEqual(snapshot(g,'guest2').missileWarnings.map(w=>w.id),[31]);
+ for(const c of o.sensorSuite.clusters)for(const i of c.instruments)if(i.band!=='mid-ir')i.health=0;
+ const bearing=snapshot(g);
+ assert.deepEqual(bearing.missileWarnings,[{id:32,bearingOnly:true}]);
+ assert.equal(firstThreat(bearing).id,32);
 });
 test('a missile takes priority over a brief railgun pulse until it clears',()=>{
  const nodes={attackFrame:{},missileWarning:{},railgunWarning:{}};

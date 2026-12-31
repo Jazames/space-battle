@@ -10,10 +10,11 @@ export function missileTracks(s){
 
 export function firstThreat(s){
  const range=p=>len(sub(p.position,s.own.position));
- const nearest=missileTracks(s).sort((a,b)=>range(a)-range(b))[0];
+ const incoming=p=>s.missileWarnings?.some(w=>w.id===p.id);
+ const nearest=missileTracks(s).filter(incoming).sort((a,b)=>range(a)-range(b))[0];
  if(nearest)return nearest;
  // An infrared bearing can orient the camera, but cannot supply a gun solution.
- return s.own.sensorSuite?.bearingContacts?.find(p=>p.kind==='missile'&&p.owner!==s.own.id);
+ return s.own.sensorSuite?.bearingContacts?.find(p=>p.kind==='missile'&&p.owner!==s.own.id&&incoming(p));
 }
 
 export function latestShooter(s){
