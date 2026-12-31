@@ -1,4 +1,5 @@
 import {add,sub,scale,unit,cross} from './flight.js';
+import {missileLaunchInterval} from './fleet.js';
 import {createMissile} from './missiles.js';
 import {missileReach} from './missile-motor.js';
 
@@ -61,8 +62,9 @@ export function schoolInput(g,input){
    delete school.drillId;
    school.retryAt=g.time+3;
   }
-  if(school.drillId==null&&g.time>=(school.retryAt||0)){
+  if(school.drillId==null&&g.time>=(school.retryAt||0)&&ship.missileCooldown<=0){
    const missile=createMissile(g,ship,'conventional',unit(sub(player.position,ship.position)));
+   ship.missileCooldown=missileLaunchInterval(ship.model);
    missile.practice=true;
    school.drillId=missile.id;
    g.projectiles.push(missile);

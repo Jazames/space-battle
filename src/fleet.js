@@ -16,6 +16,7 @@ export const FLEET=ships.map(([id,name,role,path])=>{
 export const shipModel=id=>FLEET.find(ship=>ship.id===id)||FLEET[0];
 export const carriesMissiles=(model,scenario)=>model==='Lonestar'||model==='Heian-Maru'||model==='Fast-Burn-Liner'||
  (model==='white-cat'&&scenario==='flight-school');
+export const missileLaunchInterval=model=>model==='Lonestar'?5:20;
 export function missileLoadout(model,scenario){
  return carriesMissiles(model,scenario)?{conventional:12,nuclear:4,emp:8}:{conventional:0,nuclear:0,emp:0};
 }

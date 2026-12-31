@@ -1,4 +1,4 @@
-import {carriesMissiles,missileLoadout,penetratingSize} from './fleet.js';
+import {carriesMissiles,missileLaunchInterval,missileLoadout,penetratingSize} from './fleet.js';
 import {fragmentVelocity,SHOT_VERSION} from './shot-seed.js';
 import {damageThruster} from './rcs.js';
 import {gunMountLocal} from './ship-geometry.js';
@@ -98,7 +98,7 @@ export function launchMissile(g,s,c,aim){
  g.projectiles.push(missile);
  if(g.school&&s.id==='player')g.school.launches++;
  s.ammo[payload]--;
- s.missileCooldown=5;
+ s.missileCooldown=missileLaunchInterval(s.model);
  s.emittingUntil=g.time+5;
  return missile;
 }
