@@ -124,7 +124,7 @@ function command(dt,s){
  return {...pendingDamage,...(s.scenario==='multiplayer'?{targetId:hud.selected}:{}),...(s.school?{exercise:tutorial.exercise,targetId:hud.selected}:{}),...(s.heist?{...heistUI.command(),targetId:hud.selected}:{}),throttle,controlFrame:'ship',yaw:(keys.KeyD?1:0)-(keys.KeyA?1:0),pitch:(keys.KeyW?1:0)-(keys.KeyS?1:0),roll:(keys.KeyE?1:0)-(keys.KeyQ?1:0),aimDirection:aim.direction,aimRange:aim.range,fire:!!keys.Space||pendingFire,launch:pendingLaunch&&carriesMissiles(s.own.model,s.scenario),missile:$('missile').value,shot:shot(aim.range)};
 }
 function vitals(s){const strain=s.own.strain,crew=s.own.crew;$('crewVitals').innerHTML=crew.map(({name,strain:value,toleranceG,blackout,health=100,unconsciousSeconds=0})=>`<div class="crew-row ${value>=70?'danger':''}"><div><span>${name} · ${toleranceG.toFixed(1)} g</span><strong>${value.toFixed(0)}% strain · ${health.toFixed(0)}% health${health<=0?' · DEAD':blackout>0?' · UNCONSCIOUS '+unconsciousSeconds.toFixed(0)+'s / 120s · '+(s.own.thrust/9.80665>toleranceG?'REDUCE G':blackout.toFixed(1)+'s to wake'):''}</strong></div><div class="vital-track"><i style="width:${value}%"></i></div></div>`).join('');const severity=Math.max(0,Math.min(1,(strain-60)/40));$('bridge').style.filter=`blur(${severity*5}px)`;$('visionFade').style.opacity=severity*.95;$('blackout').style.display=s.own.blackout>0?'flex':'none';}
-function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active||!!s.heist});audio.update(s);updateAttackAlerts(s);tutorial.update(s,hud.selected);$('flightSchool').disabled=role!=='local'||tutorial.active;if(s.heist){
+function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial.active||!!s.heist});updateAttackAlerts(s);tutorial.update(s,hud.selected);$('flightSchool').disabled=role!=='local'||tutorial.active;if(s.heist){
   if($('contactCards').dataset.current!==s.contact.id)contactCards.reset();
   $('contactCards').dataset.current=s.contact.id;
   contactCards.update({...s,contacts:[s.contact]});
@@ -185,6 +185,7 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
    current.school.goal=tutorial.goal;
    current.school.marked=['lock','fire'].includes(tutorial.exercise)?'enemy':tutorial.exercise==='launch'?'launcher':null;
   }
+  audio.update(current,stopped);
   cockpit.draw(current,now,shot(hud.aim(current).range));if(now>=nextHUDAt){updateHUD(current);nextHUDAt=now+100;}
  }
  requestAnimationFrame(frame);

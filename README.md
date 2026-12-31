@@ -192,7 +192,13 @@ Dogfights and two-player multiplayer matches start 500 km apart on opposing orbi
 
 Multiplayer pilots start with the drive off. Dogfight ships retain the 1.8 g opening burn for the usual five-second approach unless they evade sooner. Heian Maru and Ice-Tow AI still point and burn away from the player while their initial orbital velocity carries them toward the crossing.
 
-Options save volume and keyboard bindings in local browser storage; duplicate keys swap assignments, and Controls/tutorial instructions reflect the bindings. Audio is synthesized locally after a user gesture, with distinct sounds only for your own actual railgun shots, your living crew becoming unconscious, and newly detected missile warnings. No distant shots or explosion sounds are generated. Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
+Options save volume and keyboard bindings in local browser storage. Duplicate keys swap assignments, and Controls and Flight School reflect the bindings.
+
+Cockpit audio starts after a user gesture. You hear your own railgun fire, missile launches, incoming hits on the hull or equipment, and your ship's destruction. The drive hum follows actual engine thrust. Distant weapons and explosions are silent. The four physical effects are locally bundled samples created with Sound.
+
+Your instruments beep twice when they detect hostile railgun fire. A two-sweep missile siren repeats every four seconds while your sensors report an incoming missile. Rapid volleys and fragment impacts are grouped to keep alerts distinct. The crew blackout warning remains separate. Pause, mute and the main menu silence cockpit audio.
+
+Nuclear destruction uses an eight-second yellow-white cloud and a white-hot core.
 
 
 ## Match flow, tactics and multiplayer refinement — 2026-12-01

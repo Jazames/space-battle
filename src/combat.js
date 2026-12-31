@@ -11,7 +11,12 @@ export const WEAPONS={conventional:{speed:1700,damage:48,radius:240,emp:0},nucle
 export function initializeCombat(g){g.effects=[];for(const s of g.ships){s.weapons=100;s.missileCooldown=0;s.ammo=missileLoadout(s.model,g.scenario);s.components=[{id:'sensors',offset:53,radius:20,health:100},{id:'weapons',offset:31,radius:22,health:100},{id:'reactor',offset:-10,radius:24,health:100},{id:'engines',offset:-48,radius:23,health:100}];s.destroyed=false;s.roll=0;}}
 const nuclearDuration=8;
 function event(g,type,position,radius,owner,velocity){g.effects.push({id:g.nextId++,type,position:[...position],radius,time:g.time,duration:type==='nuclear'?nuclearDuration:1.5,owner,...(velocity?{velocity:[...velocity],emissionPosition:[...position]}:{})});}
-function impact(g,s,local,radius,owner){event(g,'impact',toWorld(s,local),radius,owner);const e=g.effects.at(-1);e.duration=.32;e.emissionPosition=[...e.position];e.target=s.id;e.localPosition=[...local];e.velocity=[...s.velocity];}
+function impact(g,s,local,radius,owner){
+ // Keep a single onboard signal even when a whole cloud hits between snapshots.
+ if(owner!==s.id)s.lastRailgunHitAt=g.time;
+ event(g,'impact',toWorld(s,local),radius,owner);
+ const e=g.effects.at(-1);e.duration=.32;e.emissionPosition=[...e.position];e.target=s.id;e.localPosition=[...local];e.velocity=[...s.velocity];
+}
 export function applyEMP(ship,cameraSeconds){
  ship.cameraBlackout=Math.max(ship.cameraBlackout||0,cameraSeconds);
  ship.sensorBlackout=Math.max(ship.sensorBlackout||0,2*cameraSeconds);
@@ -98,6 +103,7 @@ export function launchMissile(g,s,c,aim){
  g.projectiles.push(missile);
  if(g.school&&s.id==='player')g.school.launches++;
  s.ammo[payload]--;
+ s.lastMissileLaunchAt=g.time;
  s.missileCooldown=missileLaunchInterval(s.model);
  s.emittingUntil=g.time+5;
  return missile;
