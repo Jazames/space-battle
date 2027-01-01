@@ -9,8 +9,36 @@ export function initializeRCS(ship){
  return ship.rcs??={thrusters:RCS_LAYOUT.map(t=>({...t,position:[...t.position],direction:[...t.direction],maxForce:2000000,health:100,firing:0})),force:zero(),torque:zero(),acceleration:zero(),authority:1};
 }
 export function damageThruster(ship,id,damage){const t=initializeRCS(ship).thrusters.find(t=>t.id===id);if(t){t.health=Math.max(0,t.health-Math.max(0,damage));if(!t.health)t.firing=0;}}
+// Keep derived geometry and solver scratch space out of snapshots and saves.
+// Damage, repairs and refits can change vectors in place, so compare values.
+const allocations=new WeakMap();
+function geometry(rcs,center,power){
+ const jets=rcs.thrusters;
+ let cache=allocations.get(rcs);
+ if(cache&&cache.power===power&&cache.jets.length===jets.length&&
+    cache.center[0]===center[0]&&cache.center[1]===center[1]&&cache.center[2]===center[2]){
+  let k=0;
+  for(;k<jets.length;k++){
+   const a=jets[k],b=cache.jets[k];
+   if(a.health!==b.health||a.maxForce!==b.maxForce||
+      a.position[0]!==b.position[0]||a.position[1]!==b.position[1]||a.position[2]!==b.position[2]||
+      a.direction[0]!==b.direction[0]||a.direction[1]!==b.direction[1]||a.direction[2]!==b.direction[2])break;
+  }
+  if(k===jets.length)return cache;
+ }
+ const columns=jets.map(({position,direction,maxForce,health})=>{
+  const force=direction.map(v=>v*maxForce*health/100*power);
+  const torque=cross(position.map((v,i)=>v-center[i]),force);
+  const a=[...force.map(v=>v*3),...torque.map(v=>v/60)];
+  return {position:[...position],direction:[...direction],maxForce,health,force,torque,a,denom:dot(a,a)};
+ });
+ cache={center:[...center],power,jets:columns,levels:new Float64Array(jets.length)};
+ allocations.set(rcs,cache);
+ return cache;
+}
+
 // Bounded nonnegative least squares allocates the desired torque while penalizing
-// unwanted translation. Every column is recalculated from its actual CG lever arm.
+// unwanted translation. Always start from zero, including after a power loss.
 export function allocateThrusters(ship,desiredTorque,enabled=true){
  const rcs=initializeRCS(ship),power=enabled?Math.max(0,Math.min(1,(ship.damage?.systems?.attitude??100)/100,(ship.damage?.powerAvailable??100)/100)):0;
  // Paired steering jets can supply a bounded pure couple with no net
@@ -22,11 +50,18 @@ export function allocateThrusters(ship,desiredTorque,enabled=true){
   rcs.force=zero();
   return rcs;
  }
- const columns=rcs.thrusters.map(t=>{const force=t.direction.map(v=>v*t.maxForce*t.health/100*power),torque=cross(t.position.map((v,i)=>v-ship.centerOfMass[i]),force);return {force,torque,column:[...force.map(v=>v*3),...torque.map(v=>v/60)]};});
- const target=[0,0,0,...desiredTorque.map(v=>v/60)],residual=[...target],levels=columns.map(()=>0);
+ const {jets:columns,levels}=geometry(rcs,ship.centerOfMass,power);
+ levels.fill(0);
+ // Keep the six residuals in registers. Retain the original pass count,
+ // jet order and arithmetic order so tiny changes cannot steer a long chase.
+ let fx=0,fy=0,fz=0,tx=desiredTorque[0]/60,ty=desiredTorque[1]/60,tz=desiredTorque[2]/60;
  if(norm(desiredTorque)>1e-6&&power>0)for(let pass=0;pass<48;pass++)for(let k=0;k<columns.length;k++){
-  const a=columns[k].column,denom=dot(a,a);if(denom<1e-12)continue;
-  const next=Math.max(0,Math.min(1,levels[k]+dot(a,residual)/denom)),change=next-levels[k];levels[k]=next;for(let i=0;i<6;i++)residual[i]-=a[i]*change;
+  const {a,denom}=columns[k];if(denom<1e-12)continue;
+  const projection=a[0]*fx+a[1]*fy+a[2]*fz+a[3]*tx+a[4]*ty+a[5]*tz;
+  const next=Math.max(0,Math.min(1,levels[k]+projection/denom)),change=next-levels[k];
+  levels[k]=next;
+  fx-=a[0]*change;fy-=a[1]*change;fz-=a[2]*change;
+  tx-=a[3]*change;ty-=a[4]*change;tz-=a[5]*change;
  }
  rcs.force=zero();rcs.torque=zero();for(let k=0;k<columns.length;k++){rcs.thrusters[k].firing=levels[k];for(let i=0;i<3;i++){rcs.force[i]+=columns[k].force[i]*levels[k];rcs.torque[i]+=columns[k].torque[i]*levels[k];}}
  rcs.authority=norm(desiredTorque)>1?Math.max(0,Math.min(1,1-norm(desiredTorque.map((v,i)=>v-rcs.torque[i]))/norm(desiredTorque))):1;

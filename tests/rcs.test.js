@@ -1,6 +1,30 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createGame,step} from '../src/sim.js';import {controlFlight} from '../src/flight.js';import {allocateThrusters,damageThruster} from '../src/rcs.js';import {penetrate} from '../src/combat.js';import {toWorld} from '../src/damage-geometry.js';
 const norm=v=>Math.hypot(...v);
+test('cached jet geometry matches a fresh allocation through refits, power loss and repairs',()=>{
+ const ship=createGame().ships[0],jet=ship.rcs.thrusters[2];
+ const demand=[7e7,3e7,-2e7];
+ function check(enabled=true){
+  const fresh=structuredClone(ship);
+  allocateThrusters(ship,demand,enabled);
+  allocateThrusters(fresh,demand,enabled);
+  assert.deepEqual(ship.rcs,fresh.rcs);
+ }
+ check();
+ allocateThrusters(ship,[-1e8,5e6,3e8]);
+ check();
+ jet.health=30;check();
+ jet.health=100;check();
+ ship.centerOfMass[1]+=2;check();
+ jet.direction[1]*=-1;check();
+ jet.position[2]+=4;check();
+ jet.maxForce*=.5;check();
+ ship.damage.powerAvailable=43;check();
+ ship.damage.systems.attitude=25;check();
+ check(false);check();
+ ship.rcs.thrusters.reverse();check();
+ ship.rcs.thrusters.pop();check();
+});
 test('any one failed authored jet retains both directions on all attitude axes',()=>{
  for(let missing=0;missing<24;missing++)for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){const s=createGame().ships[0];damageThruster(s,'rcs-'+missing,100);const torque=[0,0,0];torque[axis]=sign*5e7;allocateThrusters(s,torque);assert.equal(s.rcs.thrusters[missing].firing,0);assert.ok(s.rcs.authority>.995);assert.ok(norm(s.rcs.force)<500);}
 });
