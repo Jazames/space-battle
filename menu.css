@@ -43,6 +43,17 @@
 .heist-camera #bridge #combat,.heist-camera #bridge #scene{display:block!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:12;background:#02060c;pointer-events:none}
 .heist-camera #scene>:not(#space),.heist-camera #contactCards,.heist-camera header,.heist-camera footer{visibility:hidden}
 .heist-camera .heist-orders{font:16px monospace;letter-spacing:2px;color:#ffcd8f}
+.breakaway{position:fixed;inset:0;z-index:40;overflow:hidden;background:#02060e;color:#9bcedb;font:13px ui-monospace,monospace;letter-spacing:1.6px}
+.breakaway canvas{width:100%;height:100%;display:block}
+.breakaway-top,.breakaway-bottom{position:absolute;left:5%;right:5%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.breakaway-top{top:5%}
+.breakaway-top button{min-width:72px;background:#0b1e2d99}
+.breakaway-bottom{bottom:6%;padding-bottom:16px;border-bottom:1px solid #253e4b}
+.breakaway [data-progress]{position:absolute;inset:auto 0 -1px;height:2px;background:#81f8ef;transform-origin:left}
+.breakaway [data-lead]{color:#ddffff;font-size:clamp(14px,1.45vw,23px)}
+.breakaway.drive-cut [data-lead]{color:#ffb875}
+.breakaway.drive-cut [data-progress]{background:#ffb875}
+.breakaway.drive-cut canvas{opacity:.24;transition:opacity .85s ease-in}
 
 /* Manual signaling stays separate for each side of the code exchange. */
 #networkDialog{width:min(94vw,660px);max-height:94dvh;padding:23px 26px;scrollbar-color:#315062 #0c1e2c}

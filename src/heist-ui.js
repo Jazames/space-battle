@@ -1,3 +1,5 @@
+import {createBreakaway} from './breakaway-view.js';
+
 // Short excerpts from the project reference EPUB, chapters 19 and 23.
 // Keep narration separate from simulation state and instructions.
 export const chapters={
@@ -42,7 +44,7 @@ export const chapters={
  }
 };
 
-export function createHeistUI({retry,menu,cruise}){
+export function createHeistUI({retry,menu,cruise,pause}){
  const root=document.createElement('div');
  root.id='heist';root.hidden=true;
  root.innerHTML=`<div class="heist-page"><section>
@@ -50,11 +52,27 @@ export function createHeistUI({retry,menu,cruise}){
   <h1></h1><blockquote></blockquote><small></small><p></p>
   <button class="primary" data-next></button> <button data-menu>Main menu</button>
  </section></div>
+ <div class="breakaway" hidden>
+  <canvas aria-label="White Cat pulls ahead of the pursuit fleet over Sedna"></canvas>
+  <div class="breakaway-top">
+   <span>SEDNA &nbsp; / &nbsp; ACT 1</span>
+   <div><button data-pause>Pause</button> <button data-skip>Skip</button></div>
+  </div>
+  <div class="breakaway-bottom">
+   <span data-lead></span><time></time>
+   <div data-progress></div>
+  </div>
+ </div>
  <div class="heist-orders"><span></span> <button data-cruise>Set 5.5 g</button></div>
  <button data-leela>Ask Leela to blast the ship in a random direction (press L)<br><strong></strong></button>`;
  document.body.append(root);
  const find=selector=>root.querySelector(selector);
  let phase,proceed,leela=false,cutAt;
+ const filmRoot=find('.breakaway'),pauseButton=find('[data-pause]'),skipButton=find('[data-skip]');
+ const orderText=find('.heist-orders span');
+ let film,skip=false;
+ pauseButton.onclick=pause;
+ skipButton.onclick=()=>{skip=true;};
  const ask=find('[data-leela]');
  ask.onclick=()=>{if(!root.hidden&&!ask.hidden)leela=true;};
  find('[data-menu]').onclick=menu;
@@ -64,12 +82,24 @@ export function createHeistUI({retry,menu,cruise}){
   else proceed=phase;
  };
  function reset(){
+  film=null;skip=false;filmRoot.hidden=true;
   root.hidden=true;phase=proceed=cutAt=null;root.classList.remove('heist-cut');leela=false;
   document.body.classList.remove('heist-camera');
  }
- function update(h){
+ function update(h,dt,paused,radius){
   if(!h){if(!root.hidden)reset();return;}
   root.hidden=false;
+  if(h.phase==='outage'&&phase!=='outage'&&h.breakaway){
+   if(!film){
+    film=createBreakaway(filmRoot,h.breakaway,radius);
+    filmRoot.hidden=false;
+    find('.heist-page').hidden=find('.heist-orders').hidden=ask.hidden=true;
+   }
+   pauseButton.textContent=paused?'Resume':'Pause';
+   skipButton.disabled=paused;
+   if(!skip&&film.draw(paused?0:dt))return true;
+   filmRoot.hidden=true;film=null;skip=false;
+  }
   if(h.phase==='defeat'&&h.failureAge<3-1e-8){
    ask.hidden=true;
    find('.heist-orders').hidden=true;
@@ -79,7 +109,7 @@ export function createHeistUI({retry,menu,cruise}){
    cutAt??=performance.now();
    if(performance.now()-cutAt<1100){
     root.classList.add('heist-cut');
-    find('span').textContent='DRIVE OFFLINE';
+    orderText.textContent='DRIVE OFFLINE';
     return;
    }
    root.classList.remove('heist-cut');
@@ -102,7 +132,7 @@ export function createHeistUI({retry,menu,cruise}){
   ask.hidden=phase!=='fight'||h.window<=0;
   if(!ask.hidden)find('strong').textContent=h.window.toFixed(1)+' s';
   else leela=false;
-  find('span').textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy the mining torchship',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
+  orderText.textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy the mining torchship',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
- return {update,reset,ask:()=>ask.click(),command:()=>({proceed,leela})};
+ return {update,reset,get playing(){return !!film;},ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

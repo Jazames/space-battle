@@ -30,7 +30,7 @@ let game=createGame('training',environmentOptions),paused=true,keys={},remoteInp
 let nextSave=0;
 const encoders=new Map(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
 let matchId=crypto.randomUUID(),receivedMatchId=null;
-const heistUI=createHeistUI({retry:()=>reset(),menu:()=>$('mainMenuButton').click(),cruise:()=>{throttle=5.5/12;}});
+const heistUI=createHeistUI({retry:()=>reset(),menu:()=>$('mainMenuButton').click(),cruise:()=>{throttle=5.5/12;},pause:()=>$('pause').click()});
 const results=createMatchResults({retry:()=>reset(),menu:()=>$('mainMenuButton').click()});
 function resetTransport(){encoders.clear();decoder.reset();snapshotBuffer.reset();receivedMatchId=null;guestSnapshot=null;remoteInput={};networkClock=0;}
 initializeDamageUI();
@@ -184,15 +184,22 @@ let nextHUDAt=0;
 function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(menuOpen){requestAnimationFrame(frame);return;}
  const s=role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));
  if(s){const stopped=isPaused();
-  if(stopped)clearActions();
-  const c=stopped?{}:command(dt,s);
+  const waiting=stopped||heistUI.playing;
+  if(waiting)clearActions();
+  const c=waiting?{}:command(dt,s);
   if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&network.guest.ready&&network.guest.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
-  else if(!stopped){
+  else if(!waiting){
    networkClock+=dt;
    const h=simulation.takeElapsed(dt);
    if(h)advanceSimulation(h,s,c);
   }
-  const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);
+  const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);
+  if(heistUI.update(current.heist,dt,stopped,current.environment.radius)){
+   audio.update(current,true);
+   requestAnimationFrame(frame);
+   return;
+  }
+  renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);
   if(current.school){
    current.school.goal=tutorial.goal;
    current.school.marked=['lock','fire'].includes(tutorial.exercise)?'enemy':tutorial.exercise==='launch'?'launcher':null;
@@ -218,6 +225,7 @@ document.addEventListener('keydown',e=>{
  const code=canonicalKey(settings,e.code);
  if(!code)return;
  e.preventDefault();
+ if(heistUI.playing&&code!=='KeyP')return;
  if(/^F[1-4]$/.test(code)){if(!e.repeat)cockpit.toggle(code);return;}
  if(code==='KeyP'){if(!e.repeat)$('pause').click();return;}
  if(isPaused())return;
