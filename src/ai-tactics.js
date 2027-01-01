@@ -39,7 +39,8 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  const heat=own.railgunHeat||0;
  if(state){if(heat>=72)state.cooling=true;if(heat<=30)state.cooling=false;}
  const cooling=level==='hard'?heat>75:state.cooling;
- const scheduled=firingPlan(state,level,own,time,event,random);
+ const armed=!options.weaponsLocked;
+ const scheduled=armed&&firingPlan(state,level,own,time,event,random);
  const lower=(level==='novice'||level==='easy')&&options.scenario!=='tutorial-encounter';
  const {permission,size}=lower?lowerLevelShot(state,level,own,target,time,scheduled)
   :{permission:scheduled,size:missile?'fine':penetratingSize(target.model)};
@@ -58,11 +59,11 @@ export function tacticalCommand(own,track,time,options,interceptFor){
  // Keep barrel slew error inside the footprint instead of firing with a fixed
  // angular tolerance that can miss by hundreds of metres on distant shots.
  const alignment=Math.min(.002,Math.atan(Math.max(1,actualRadius*.35)/Math.max(100,intercept.distance||RAILGUN_SPEED*flightTime)));
- const launch=missilePlan(state,level,options.scenario,own,time,random)&&view.track.firm===true
+ const launch=armed&&missilePlan(state,level,options.scenario,own,time,random)&&view.track.firm===true
   &&!view.track.destroyed&&!rest;
  // A live mount controller can test alignment after this frame's slew.
  const aligned=Math.acos(Math.max(-1,Math.min(1,dot(aim,own.gunDirection))))<alignment;
- const fire=ready&&intercept.reachable&&target.firm&&(options.deferAlignment||aligned);
+ const fire=armed&&ready&&intercept.reachable&&target.firm&&(options.deferAlignment||aligned);
  return {driveMode:own.damage?.fusion?.state==='offline'?'chemical':'fusion',repairCompartment:own.damage?.compartments?.find(c=>c.breaches?.some(b=>!b.sealed))?.id,aimDirection:aim,aimRange:intercept.distance,throttle:rest?0:throttle,yaw,pitch,roll,evading,fire,...(options.deferAlignment?{fireTolerance:alignment}:{}),launch,missile:'conventional',shot,tactic:missile?'missile-defense':evading?'evade':cooling?'cooling':focused?'precision-fire':'engage',targetId:missile?.p.id};
 }
 

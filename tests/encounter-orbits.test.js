@@ -18,11 +18,16 @@ function coast(ship,env,seconds){
 test('dogfights and two-player matches approach head-on from 500 km on opposite orbits',()=>{
  for(const body of Object.keys(BODIES))for(const mode of ['dogfight','multiplayer']){
   const g=createGame(mode,{body,phaseDeg:71,inclinationDeg:43});
-  const [a,b]=g.ships,r=g.environment.radius+500000;
+  const [a,b]=g.ships,r=g.environment.radius+g.environment.altitudeKm*1000;
+  const crossing=scale(unit(add(a.position,b.position)),r);
   assert.ok(Math.abs(len(sub(a.position,b.position))-500000)<1e-6);
   for(const s of g.ships){
    assert.ok(Math.abs(len(s.position)-r)<1e-6);
-   assert.ok(Math.abs(len(s.velocity)/Math.sqrt(g.environment.mu/r)-1)<.001);
+   if(mode==='dogfight'){
+    const miss=len(sub(coast(s,g.environment,300),crossing));
+    assert.ok(miss<1,body+' missed the 300 s crossing by '+miss+' m');
+   }
+   if(mode==='multiplayer'||body==='Europa')assert.ok(Math.abs(len(s.velocity)/Math.sqrt(g.environment.mu/r)-1)<.001);
    assert.ok(dot(s.forward,s.velocity)>0);
    assert.ok(Math.abs(dot(s.forward,s.up))<1e-12);
   }

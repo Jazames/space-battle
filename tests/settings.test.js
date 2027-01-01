@@ -6,9 +6,11 @@ test('settings restore safely, swap duplicate bindings and format instructions',
  const s=loadSettings({getItem:()=>'{bad'});assert.deepEqual(s.bindings,DEFAULT_BINDINGS);bindKey(s,'fire','KeyW');assert.equal(s.bindings.pitchUp,'Space');assert.equal(canonicalKey(s,'KeyW'),'Space');assert.equal(canonicalKey(s,'Space'),'KeyW');assert.equal(formatControls('Press SPACE and W',s),'Press W and Space');
  s.volume=.2;assert.deepEqual(loadSettings({getItem:()=>JSON.stringify(s)}),s);assert.equal(loadSettings({getItem:()=>'{"volume":2}'}).volume,1);
 });
-test('dogfight starts 500 km apart with converging acceleration',()=>{
+test('dogfight starts 500 km apart and coasts toward the crossing',()=>{
  const g=createGame('dogfight'),[a,b]=g.ships;assert.ok(Math.abs(len(sub(a.position,b.position))-500000)<1e-6);
- assert.ok(dot(a.properAcceleration,sub(b.position,a.position))>0);assert.ok(dot(b.properAcceleration,sub(a.position,b.position))>0);assert.equal(a.throttle,.15);step(g,.5,{player:{throttle:.15}});assert.ok(len(sub(a.position,b.position))<500000);
+ for(const ship of [a,b]){assert.equal(len(ship.properAcceleration),0);assert.equal(ship.throttle,0);}
+ assert.ok(dot(sub(a.velocity,b.velocity),sub(b.position,a.position))>0);
+ step(g,.5);assert.ok(len(sub(a.position,b.position))<500000);
 });
 test('nuclear destruction lingers for eight seconds',()=>{const g=createGame();destroy(g,g.ships[1],'player');assert.equal(g.effects.find(e=>e.type==='nuclear').duration,8);for(let i=0;i<5;i++)step(g,1);assert.ok(g.effects.some(e=>e.type==='nuclear'));});
 

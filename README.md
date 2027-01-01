@@ -190,7 +190,9 @@ Choose a planet or moon under **Orbit around** before launching a Dogfight or ho
 
 Dogfights and two-player multiplayer matches start 500 km apart on opposing orbital paths. With three or four pilots, the starting points are each 250 km from the crossing and the approaches are spaced 120° or 90° apart. All ships start at the chosen altitude. Coasting brings them to the crossing at the same time, including corrections for the parent planet’s gravity around moons. Thrust and steering can change the encounter.
 
-Multiplayer pilots start with the drive off. Dogfight ships retain the 1.8 g opening burn for the usual five-second approach unless they evade sooner. Heian Maru and Ice-Tow AI still point and burn away from the player while their initial orbital velocity carries them toward the crossing.
+Dogfight sets altitude and velocity for a head-on crossing after 300 seconds of coasting, measured from spawn. The approach is circular where the selected body and altitude limits allow it. A custom altitude keeps the same separation and crossing time. Multiplayer keeps its circular starts and body-dependent timing.
+
+The first five seconds of a dogfight are for maneuvering and targeting. Both pilots can fire railguns and launch missiles when the countdown reaches **FIGHT**. Pausing freezes the countdown. Pilots start with the drive off, except Heian Maru and Ice-Tow AI still point and burn away from the player. Pursuit, evasive maneuvers and Hard AI range control can change the pass.
 
 Options save volume and keyboard bindings in local browser storage. Duplicate keys swap assignments, and Controls and Flight School reflect the bindings.
 

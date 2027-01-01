@@ -43,6 +43,7 @@ for(const difficulty of ['novice','easy']){
 test('damage reaches the observer only after a sensor update, and a battery emits one finishing round',()=>{
  const g=createGame('dogfight',{models:{enemy:'Lonestar'}});
  g.aiDifficulty='easy';
+ g.time=5; // Exercise the first armed tick with an unrefreshed track.
  const [player,enemy]=g.ships;
  player.weapons=0;
  assert.equal(g.tracks.enemy.disabled,undefined);

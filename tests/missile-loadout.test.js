@@ -10,6 +10,7 @@ const stocked={conventional:12,nuclear:4,emp:8},empty={conventional:0,nuclear:0,
 for(const mode of ['dogfight','multiplayer'])test(mode+' limits every payload to the three missile carriers',()=>{
  for(const {id} of FLEET)for(const missile of Object.keys(stocked)){
   const g=createGame(mode,{models:{player:id,enemy:id}});
+  if(mode==='dogfight')g.time=5;
   const pilot=mode==='multiplayer'?'enemy':'player';
   const ship=g.ships.find(s=>s.id===pilot);
   const armed=carriers.has(id);

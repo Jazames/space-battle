@@ -1,4 +1,5 @@
-import {encounterOrbits} from './encounter-orbits.js';
+import {encounterOrbits,dogfightAltitudeKm} from './encounter-orbits.js';
+import {DOGFIGHT_PASS_SECONDS,weaponsLocked} from './dogfight.js';
 import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
@@ -33,12 +34,14 @@ export function createGame(scenario='training',options={}){
  const heist=scenario==='sedna-heist',school=scenario==='flight-school';
  if(school)options={body:'Saturn',date:'2104-03-14',altitudeKm:95000,phaseDeg:287,inclinationDeg:90,models:{player:'white-cat',enemy:'Black-Cat'}};
  if(heist)options={body:'Sedna',altitudeKm:100};
+ const dogfight=scenario==='dogfight';
+ if(dogfight&&options.altitudeKm==null)options={...options,altitudeKm:dogfightAltitudeKm(options.body)};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
  const pilots=['player','enemy'];
  if(scenario==='multiplayer')for(const id of ['guest2','guest3'])if(options.models?.[id])pilots.push(id);
  const group=pilots.length>2;
- const orbits=scenario==='dogfight'||scenario==='multiplayer'?encounterOrbits(environment,pilots.length,rotate):null;
+ const orbits=dogfight||scenario==='multiplayer'?encounterOrbits(environment,pilots.length,rotate,dogfight?DOGFIGHT_PASS_SECONDS:undefined):null;
  const ships=pilots.map((id,i)=>{
   const model=shipModel(options.models?.[id]);
   const start=orbits?.starts[i]??{position:rotate([0,r,i*30000]),velocity:rotate([-Math.sqrt(environment.mu/r),0,0])};
@@ -74,7 +77,14 @@ export function createGame(scenario='training',options={}){
   if(group)g.rivals[s.id]=tracks;
   g.tracks[s.id]=Object.values(tracks)[0];
  }
- if(scenario==='dogfight')for(const s of ships){s.throttle=.15;s.thrust=MAX_FUSION_ACCELERATION*.15;s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);const other=ships.find(t=>t!==s);g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;}
+ if(dogfight)for(const s of ships){
+  // Freighters still flee on sight. Everyone else begins on the coasting pass.
+  s.throttle=s.id==='enemy'&&fliesOutbound(s.model) ? .22 : 0;
+  s.thrust=MAX_FUSION_ACCELERATION*s.throttle;
+  s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);
+  const other=ships.find(t=>t!==s);
+  g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;
+ }
  if(school)beginSchool(g);
  if(heist)startHeist(g);
  recordHistory(g);return g;
@@ -98,6 +108,7 @@ function fire(g,s,c,dt){
  cycleGun(s);s.damage.heat=Math.min(100,s.damage.heat+4);s.emittingUntil=g.time+5;
 }
 function tick(g,dt,inputs){
+ const locked=weaponsLocked(g.scenario,g.time);
  const player=g.heist?heistInput(g,inputs.player??{},dt):g.school?schoolInput(g,inputs.player??{}):inputs.player;
  const leadVelocity=g.school&&[...g.ships[0].velocity];
  if(g.heist&&!player)return;
@@ -126,7 +137,7 @@ function tick(g,dt,inputs){
     c=s.orders;
    }
   }
-  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='dogfight'&&g.time<5&&!c.evading&&c.throttle>0){c.throttle=.15;c.yaw=c.pitch=c.roll=0;}if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={size:'fine',...shotPattern(c.aimRange,Math.max(0,c.aimRange-.3*RAILGUN_SPEED)*.024)};}g.aiDebug=explainAI(o,c);}
+  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,weaponsLocked:locked,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={size:'fine',...shotPattern(c.aimRange,Math.max(0,c.aimRange-.3*RAILGUN_SPEED)*.024)};}g.aiDebug=explainAI(o,c);}
   if(s.cameraBlackout>0)s.cameraBlackout=s.cameraBlackout>dt+1e-9?s.cameraBlackout-dt:0;
   for(const key of ['missileCooldown','cooldown','empCooldown','sensorBlackout'])s[key]=Math.max(0,s[key]-dt);
   if(s.missileCooldown<1e-9)s.missileCooldown=0;
@@ -146,7 +157,7 @@ function tick(g,dt,inputs){
   if(g.heist?.phase==='fight'&&s.id==='player'&&g.heist.nextSalvo==null&&s.driveMode==='fusion'&&s.engineThrust>0){
    g.heist.nextSalvo=g.time-dt+20;
   }
-  if(active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
+  if(!locked&&active&&s.blackout<=0&&s.weapons>0&&s.damage.powerAvailable>10&&!(s.crew.find(m=>m.name==='Gunner')?.health<=0)){
    launchMissile(g,s,c,s.gunDirection);
    // During a fast flyby the previous frame's aim is already stale.
    // Test the actual mount after traversing to this frame's solution.
@@ -243,7 +254,7 @@ export function snapshot(g,viewer='player',{pack=false,replay=true}={}){
  }
  const knownDestroyed=g.rivals?contacts.every(t=>t.destroyed):tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings,railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=nearest.get(a.id);return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,...projectileSnapshot(visible,incoming,own.id,pack),range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',locked:weaponsLocked(g.scenario,g.time),projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings,railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=nearest.get(a.id);return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,...projectileSnapshot(visible,incoming,own.id,pack),range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
 }
 
 

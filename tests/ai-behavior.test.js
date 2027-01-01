@@ -42,7 +42,7 @@ test('novice Lonestar waits for observed fire and neither lower level launches m
  for(const level of ['novice','easy']){
   const g=createGame('dogfight',{models:{enemy:'Lonestar'}});
   g.aiDifficulty=level;
-  for(let i=0;i<3;i++)step(g,1);
+  for(let i=0;i<8;i++)step(g,1);
   const enemy=g.ships[1];
   assert.equal(enemy.ammo.conventional,12);
   assert.equal(enemy.shotsFired??0,level==='easy'?3:0);

@@ -1,5 +1,9 @@
 .flight-demo{--rail:#294150;--base:#08131e;--top:46px;--foot:40px}
 .in-menu #bridge,.in-menu footer{visibility:hidden}
+#dogfightCountdown{position:fixed;top:calc(var(--top) + 14px);left:50%;transform:translateX(-50%);z-index:10;pointer-events:none;
+ padding:4px 20px 7px;min-width:82px;text-align:center;font:700 40px/1.1 system-ui;letter-spacing:.06em;
+ color:#ffda88;background:#06131bee;border-block:2px solid currentColor;box-shadow:0 4px 18px #0006}
+#dogfightCountdown.ready{color:#87ffde}
 .flight-demo header,.flight-demo footer{height:var(--top);padding:0 14px;background:var(--base);border-bottom:1px solid var(--rail);z-index:10}
 .flight-demo .brand{font-size:16px;letter-spacing:2px}
 .brand small{display:none}

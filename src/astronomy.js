@@ -32,6 +32,12 @@ export const BODIES={
  Ganymede:{radius:2634100,mu:9.887834e12,color:'#9a9288'},
  Callisto:{radius:2410300,mu:7.179289e12,color:'#6f6963'}
 };
+const moonAxis={Io:421700000,Europa:671034000,Ganymede:1070412000,Callisto:1882709000};
+export function galileanAltitudeLimitKm(body){
+ if(!moonAxis[body])return Infinity;
+ const b=BODIES[body],hill=moonAxis[body]*Math.cbrt(b.mu/(3*BODIES.Jupiter.mu));
+ return (.4*hill-b.radius)/1000;
+}
 const vec=v=>[v.x*AU,v.y*AU,v.z*AU];
 function sednaPosition(tt){
  // TT approximates Horizons TDB to within 2 ms. Interpolate the heliocentric
@@ -54,11 +60,7 @@ export function createEnvironment(options={},elapsedSeconds=0) {
  if(settings.altitudeKm<100||settings.altitudeKm>100000) throw new RangeError('Altitude must be between 100 and 100000 km');
  if(settings.inclinationDeg<0||settings.inclinationDeg>180) throw new RangeError('Inclination must be between 0 and 180 degrees');
  if(settings.phaseDeg<0||settings.phaseDeg>360) throw new RangeError('Phase must be between 0 and 360 degrees');
- const moonAxis={Io:421700000,Europa:671034000,Ganymede:1070412000,Callisto:1882709000};
- if(moonAxis[settings.body]) {
-   const b=BODIES[settings.body],hill=moonAxis[settings.body]*Math.cbrt(b.mu/(3*BODIES.Jupiter.mu));
-   if(b.radius+settings.altitudeKm*1000>.4*hill) throw new RangeError('Moon orbit must stay below 40% of its Hill radius');
- }
+ if(settings.altitudeKm>galileanAltitudeLimitKm(settings.body))throw new RangeError('Moon orbit must stay below 40% of its Hill radius');
  if(!Number.isFinite(elapsedSeconds)) throw new RangeError('Elapsed seconds must be finite');
  const currentEpoch=new Date(epoch.getTime()+elapsedSeconds*1000);
  const astroTime=utcToAstroTime(currentEpoch);

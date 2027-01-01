@@ -62,10 +62,11 @@ export function cycleGun(ship){
  ship.gunSpacing=period/ship.guns.length;
  selectGun(ship);
 }
-export function railgunStatus(ship,{active=true,projectileCount=0}={}){
+export function railgunStatus(ship,{active=true,locked=false,projectileCount=0}={}){
  const heat=ship.railgunHeat||0,coolingSeconds=ship.railgunOverheated?(ship.railgunRecoveryRemaining??RAILGUN_OVERHEAT_SECONDS):heat/railgunCoolingRate(ship);
  let reason='ready',label=(heat>=80?'HOT · HEAT ':'READY · HEAT ')+Math.round(heat)+'%';
  if(!active||ship.hull<=0){reason='inactive';label='MATCH ENDED';}
+ else if(locked){reason='countdown';label='WEAPONS LOCKED';}
  else if(ship.weapons<=0){reason='damaged';label='RAILGUN DISABLED';}
  else if(ship.blackout>0||(ship.crew?.[0]?.health??100)<=0){reason='pilot';label='PILOT UNAVAILABLE';}
  else if((ship.crew?.find(m=>m.name==='Gunner')?.health??100)<=0){reason='gunner';label='GUNNER DEAD';}

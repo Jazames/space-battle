@@ -60,6 +60,7 @@ test('ablative armor gives moderate fragments fine damage without changing the p
 test('only the Lonestar dogfight AI launches conventional missiles',()=>{
  for(const {id} of FLEET){
   const g=createGame('dogfight',{models:{enemy:id}});
+  g.time=5;
   step(g,.1);
   const missiles=g.projectiles.filter(p=>p.kind==='missile');
   assert.equal(missiles.length,id==='Lonestar'?1:0,id);
@@ -79,6 +80,7 @@ test('only the Lonestar dogfight AI launches conventional missiles',()=>{
 test('Lonestar does not auto-launch outside dogfight or under human control',()=>{
  for(const scenario of ['training','duel','tutorial-encounter','multiplayer','dogfight']){
   const g=createGame(scenario,{models:{player:'Lonestar',enemy:'Lonestar'}});
+  if(scenario==='dogfight')g.time=5;
   step(g,.1,scenario==='dogfight'?{enemy:{}}:{});
   for(const ship of g.ships)assert.equal(ship.ammo.conventional,12,scenario);
  }
@@ -87,6 +89,7 @@ test('Lonestar does not auto-launch outside dogfight or under human control',()=
 test('Lonestar holds missiles without a firm track and never substitutes another payload',()=>{
  for(const blind of [true,false]){
   const g=createGame('dogfight',{models:{enemy:'Lonestar'}}),ship=g.ships[1];
+  g.time=5;
   if(blind){g.tracks.enemy.firm=false;ship.sensorBlackout=2;}
   else ship.ammo.conventional=0;
   const before={...ship.ammo};

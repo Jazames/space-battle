@@ -2,6 +2,7 @@ import {add,sub,scale,dot,len,unit,cross} from './flight.js';
 import {MAX_FUSION_ACCELERATION as maxG} from './crew.js';
 import {fliesOutbound} from './fleet.js';
 import {RAILGUN_SPEED} from './ballistics.js';
+import {DOGFIGHT_PASS_SECONDS} from './dogfight.js';
 
 const clamp=(x,n)=>Math.max(-n,Math.min(n,x));
 const lateral=(v,axis)=>sub(v,scale(axis,dot(v,axis)));
@@ -78,8 +79,11 @@ export function navigate(own,target,state,level,time,event,threat,safe,random,sc
  const intercept=unit(add(delta,scale(relative,Math.min(30,range/1500))));
  const braking=range<60000&&closing>350;
  const forward=braking?unit(relative):intercept;
- const opening=scenario==='dogfight'&&time<5;
- const cruise=opening ? .15 : range<30000&&closing<350 ? .08 : easy ? .30 : .22;
+ // A straight burn would turn the 300-second pass into a much earlier encounter.
+ // Once the pilot changes trajectory, resume ordinary pursuit.
+ if(scenario==='dogfight'&&target.thrust>.1)state.pursuing=true;
+ const onPass=scenario==='dogfight'&&!state.pursuing&&time<DOGFIGHT_PASS_SECONDS;
+ const cruise=onPass ? 0 : range<30000&&closing<350 ? .08 : easy ? .30 : .22;
  let demand=scale(forward,Math.min(capacity,maxG*cruise));
  if(dodge){
   const remaining=Math.max(2,dodge.until-time);
@@ -88,9 +92,9 @@ export function navigate(own,target,state,level,time,event,threat,safe,random,sc
   const across=limit(scale(correction,2/(remaining*remaining)),capacity*(easy ? .35 : .8));
   const along=Math.min(maxG*cruise,Math.sqrt(Math.max(0,capacity**2-len(across)**2)));
   demand=add(scale(path.axis,along),across);
- }else if(easy&&dot(axis,path.axis)>0&&!braking){
+ }else if(easy&&dot(axis,path.axis)>0&&!braking&&(!onPass||state.side)){
   // Ease back onto the initial intercept line between alternating dodges.
-  const correction=add(scale(path.offset,-.008),scale(path.drift,-.18));
+  const correction=add(scale(path.offset,onPass?-.01:-.008),scale(path.drift,-.18));
   demand=add(scale(path.axis,len(demand)),limit(correction,capacity*.45));
  }
  return steer(own,demand,safe,!!dodge);
