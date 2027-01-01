@@ -13,19 +13,33 @@ export function differentialGravity(position,parent,mu){const x=parent[0]-positi
 // Prepare a field once per shared instant, rather than once per projectile.
 export function prepareGravity(context,seconds=0){if(!context)return null;const parent=parentPosition(context,seconds),k=context.parentMu/Math.hypot(...parent)**3;return {parent,parentMu:context.parentMu,indirect:[parent[0]*k,parent[1]*k,parent[2]*k]};}
 // Shared spherical-gravity velocity Verlet step, in metres and seconds.
-export function orbitalGravity(position,mu,context,seconds=0){
+export function orbitalGravity(position,mu,context,seconds=0,out=[0,0,0]){
  const px=position[0],py=position[1],pz=position[2],r=Math.hypot(px,py,pz),k=r>0?-mu/r**3:0;
- if(!context||!(mu>0))return [px*k,py*k,pz*k];
+ out[0]=px*k;out[1]=py*k;out[2]=pz*k;
+ if(!context||!(mu>0))return out;
  const field=context.parent?context:prepareGravity(context,seconds),parent=field.parent,x=parent[0]-px,y=parent[1]-py,z=parent[2]-pz,direct=field.parentMu/Math.hypot(x,y,z)**3;
- return [px*k+x*direct-field.indirect[0],py*k+y*direct-field.indirect[1],pz*k+z*direct-field.indirect[2]];
+ out[0]=out[0]+x*direct-field.indirect[0];
+ out[1]=out[1]+y*direct-field.indirect[1];
+ out[2]=out[2]+z*direct-field.indirect[2];
+ return out;
 }
 const ZERO_ACCELERATION=[0,0,0];
-export function orbitalStep(position,velocity,dt,mu,proper=ZERO_ACCELERATION,context,seconds=0,endContext){
- const a=orbitalGravity(position,mu,context,seconds);a[0]+=proper[0];a[1]+=proper[1];a[2]+=proper[2];
- const h=.5*dt*dt,p=[position[0]+velocity[0]*dt+a[0]*h,position[1]+velocity[1]*dt+a[1]*h,position[2]+velocity[2]*dt+a[2]*h];
- const next=orbitalGravity(p,mu,endContext||context,endContext?0:seconds+dt);next[0]+=proper[0];next[1]+=proper[1];next[2]+=proper[2];
+// A fragment batch can supply its own output and acceleration buffers. The
+// position must be distinct from the start, but velocity can update in place.
+export function orbitalStep(position,velocity,dt,mu,proper=ZERO_ACCELERATION,context,seconds=0,endContext,reuse){
+ const a=orbitalGravity(position,mu,context,seconds,reuse?.initial);
+ const h=.5*dt*dt,p=reuse?.position??[0,0,0],v=reuse?.velocity??[0,0,0];
+ for(let i=0;i<3;i++){
+  a[i]+=proper[i];
+  p[i]=position[i]+velocity[i]*dt+a[i]*h;
+ }
+ const next=orbitalGravity(p,mu,endContext||context,endContext?0:seconds+dt,reuse?.acceleration);
  const half=.5*dt;
- return {position:p,velocity:[velocity[0]+(a[0]+next[0])*half,velocity[1]+(a[1]+next[1])*half,velocity[2]+(a[2]+next[2])*half],acceleration:next};
+ for(let i=0;i<3;i++){
+  next[i]+=proper[i];
+  v[i]=velocity[i]+(a[i]+next[i])*half;
+ }
+ return reuse??{position:p,velocity:v,acceleration:next};
 }
 export function propagateOrbit(position,velocity,time,mu,proper=[0,0,0],context){
  // Small steps resolve curvature, with a work bound for very distant forecasts.

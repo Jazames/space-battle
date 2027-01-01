@@ -19,11 +19,20 @@ function moveBatch(c,g,dt,start,end,targets){
   g.sharedGravityFragments=(g.sharedGravityFragments||0)+c.shards.length;
  }else{
   resetBounds(c);
+  // Mirror advanceCloud's pair of position buffers on the exact path. Keep
+  // both endpoints alive for swept collisions, including substeps at a fuse.
+  const reuse=targets&&c.kind==='fragment'
+   ? c.integration??={position:null,velocity:null,initial:[0,0,0],acceleration:[0,0,0]}
+   : undefined;
   for(let i=0;i<c.shards.length;i++){
    const p=c.shards[i];
+   if(reuse){
+    reuse.position=c.before[i]??[0,0,0];
+    reuse.velocity=p.velocity;
+   }
    c.before[i]=p.position;
    const proper=p.kind==='missile'?missileAcceleration(g,p,dt,orbitalGravity(p.position,mu,start)):undefined;
-   const next=orbitalStep(p.position,p.velocity,dt,mu,proper,start,0,end);
+   const next=orbitalStep(p.position,p.velocity,dt,mu,proper,start,0,end,reuse);
    p.position=next.position;
    p.velocity=next.velocity;
    p.age+=dt;

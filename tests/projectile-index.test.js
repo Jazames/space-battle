@@ -7,6 +7,31 @@ import {projectileClouds} from '../src/projectile-clouds.js';
 import {captureProjectiles} from '../src/projectile-history.js';
 import {createMissile} from '../src/missiles.js';
 
+test('exact fragments reuse endpoints without changing sweeps, history or lunar gravity',()=>{
+ for(const body of ['Sedna','Europa']){
+  const g=createGame('training',{body}),ship=g.ships[0];
+  g.projectiles=Array.from({length:12},(_,i)=>({
+   id:100+i,shotId:44,kind:'fragment',owner:'player',age:0,lifetime:35,
+   position:ship.position.map((x,j)=>x+(j===2?800+i:0)),velocity:[3000,i,300]
+  }));
+  const reference=structuredClone(g);
+  reference.optimizations=false;
+  const first=g.projectiles[0],start=first.position;
+  step(g,1/60);step(reference,1/60);
+  const sample=g.projectileHistory.at(-1),observed=structuredClone(sample);
+  const end=first.position;
+  assert.notEqual(start,end);
+  for(let i=0;i<8;i++){
+   step(g,1/60);step(reference,1/60);
+   assert.equal(first.position,i%2?end:start);
+   assert.equal(projectileIndex(g.projectiles).batches[0].before[0],i%2?start:end);
+   assert.deepEqual(g.projectiles,reference.projectiles);
+   if(i<4)assert.deepEqual(sample,observed);
+  }
+  assert.equal(g.sharedGravityFragments??0,0);
+ }
+});
+
 function verify(g){
  const index=projectileIndex(g.projectiles);
  assert.equal(index.load,projectileLoad(g.projectiles));
