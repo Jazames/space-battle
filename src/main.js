@@ -184,7 +184,7 @@ let nextHUDAt=0;
 function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(menuOpen){requestAnimationFrame(frame);return;}
  const s=role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));
  if(s){const stopped=isPaused();
-  const waiting=stopped||heistUI.playing;
+  const waiting=stopped||heistUI.waiting;
   if(waiting)clearActions();
   const c=waiting?{}:command(dt,s);
   if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&network.guest.ready&&network.guest.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}

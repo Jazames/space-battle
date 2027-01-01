@@ -1,4 +1,4 @@
-import {escapeFlight,burnSeconds,cutSeconds} from './breakaway.js';
+import {sampleFlight,burnSeconds,cutSeconds} from './breakaway.js';
 import {surface} from './orbit-map.js';
 
 const smooth=t=>t*t*(3-2*t);
@@ -57,19 +57,19 @@ function torch(ctx,x,y,angle,own,cut){
 
 // The shot starts close to White Cat and pulls back into a side view of
 // the whole pursuit. Trails are earlier positions on those same curves.
-export function createBreakaway(root,formation,radius){
- const flight=escapeFlight(formation);
+export function createBreakaway(root,flight,radius){
  const canvas=root.querySelector('canvas'),clock=root.querySelector('time');
  const status=root.querySelector('[data-lead]'),bar=root.querySelector('[data-progress]');
  let background,elapsed=0;
- function draw(dt){
+ function draw(dt,skip){
+  if(skip)elapsed=Math.max(elapsed,burnSeconds);
   elapsed=Math.min(burnSeconds+cutSeconds,elapsed+dt);
   const progress=Math.min(1,elapsed/burnSeconds),seconds=flight.duration*progress;
   const cut=elapsed>=burnSeconds;
   const {ctx,w,h}=surface(canvas);
   if(!background||background.width!==w+160||background.height!==h)background=sky(w,h);
   ctx.drawImage(background,-150*progress,0);
-  const points=flight.at(seconds),[cat,...hunters]=points;
+  const points=sampleFlight(flight,seconds),[cat,...hunters]=points;
   const lead=cat[0]-Math.max(...hunters.map(p=>p[0]));
   const tilt=([x,y])=>[x,y-.12*x];
   const focus=tilt(cat),bounds=points.map(tilt);
@@ -89,7 +89,7 @@ export function createBreakaway(root,formation,radius){
    return [w*.5+(x-cx)*scale,h*.49+(y-cy)*scale];
   }
   sedna(ctx,...project([0,0]),radius*scale);
-  const trails=Array.from({length:15},(_,i)=>flight.at(Math.max(0,seconds-flight.duration*.155*i/14)));
+  const trails=Array.from({length:15},(_,i)=>sampleFlight(flight,Math.max(0,seconds-flight.duration*.155*i/14)));
   ctx.globalCompositeOperation='lighter';
   for(let i=points.length-1;i>=0;i--){
    const [x,y]=project(points[i]),[tx,ty]=project(trails.at(-1)[i]);

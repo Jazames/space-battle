@@ -56,7 +56,7 @@ export function createHeistUI({retry,menu,cruise,pause}){
   <canvas aria-label="White Cat pulls ahead of the pursuit fleet over Sedna"></canvas>
   <div class="breakaway-top">
    <span>SEDNA &nbsp; / &nbsp; ACT 1</span>
-   <div><button data-pause>Pause</button> <button data-skip>Skip</button></div>
+   <div><button data-pause>Pause</button> <button data-skip>Skip burn</button></div>
   </div>
   <div class="breakaway-bottom">
    <span data-lead></span><time></time>
@@ -97,7 +97,7 @@ export function createHeistUI({retry,menu,cruise,pause}){
    }
    pauseButton.textContent=paused?'Resume':'Pause';
    skipButton.disabled=paused;
-   if(!skip&&film.draw(paused?0:dt))return true;
+   if(film.draw(paused?0:dt,skip))return true;
    filmRoot.hidden=true;film=null;skip=false;
   }
   if(h.phase==='defeat'&&h.failureAge<3-1e-8){
@@ -134,5 +134,5 @@ export function createHeistUI({retry,menu,cruise,pause}){
   else leela=false;
   orderText.textContent=({chase:'Act 1 · '+(h.escapeGoal||'Break orbit'),fight:'Act 2 · Intercept a CHAMP',ambush:'Act 3 · Destroy the mining torchship',escape:'Leela has control · Burning clear',spin:'Leela has control · Reorienting',burn:'MAX BURN'})[phase]||'';
  }
- return {update,reset,get playing(){return !!film;},ask:()=>ask.click(),command:()=>({proceed,leela})};
+ return {update,reset,get playing(){return !!film;},get waiting(){return !!film||phase==='outage'&&!proceed;},ask:()=>ask.click(),command:()=>({proceed,leela})};
 }

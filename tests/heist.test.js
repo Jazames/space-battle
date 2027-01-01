@@ -6,7 +6,8 @@ import {advanceHeist,canIntercept,crossingCourse,aboveHorizon,aftEscape,hunterCo
 import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit,rotate} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
-import {escapeFlight} from '../src/breakaway.js';
+import {sampleFlight} from '../src/breakaway.js';
+import {orbitalStep} from '../src/orbital.js';
 
 const setup=()=>createGame('sedna-heist',{body:'Earth',models:{player:'Lonestar'}});
 test('Sedna has 36 pursuers, an outer cordon and two crew with ordinary overload mechanics',()=>{
@@ -42,7 +43,7 @@ function clearFleet(){
  }
  return g;
 }
-test('breakaway shows all surviving ships falling behind without advancing the outage or the fight',()=>{
+test('the breakaway, drive outage and Act 2 use one continuous flight with the surviving pursuers',()=>{
  const g=clearFleet(),[p,a,b]=g.ships;
  assert.equal(snapshot(g).heist.breakaway,undefined);
  p.engineThrust=5.5*G;
@@ -53,26 +54,40 @@ test('breakaway shows all surviving ships falling behind without advancing the o
  advanceHeist(g);
  const frame=snapshot(g);
  assert.equal(frame.heist.phase,'outage');
- const fleet=frame.heist.breakaway;
- assert.equal(fleet.length,36);
- assert.deepEqual(fleet[0].position,p.position);
- assert.equal(fleet[0].thrust,5.5*G);
- assert.equal(fleet[1].thrust,4*G);
- const original=structuredClone(fleet);
- const flight=escapeFlight(fleet),start=flight.at(0),end=flight.at(flight.duration);
+ const film=frame.heist.breakaway;
+ const start=sampleFlight(film,0),end=sampleFlight(film,film.duration);
+ assert.equal(start.length,36);
  assert.ok(start[1][0]>start[0][0]);
- for(const [x,y] of end.slice(1)){
+ assert.ok(!g.heist.cutoff[b.id]);
+ const right=unit(p.velocity);
+ const survivors=g.ships.filter(s=>!s.destroyed);
+ for(const [i,s] of survivors.entries()){
+  const [x,y]=end[i];
   assert.ok(Number.isFinite(y));
-  assert.ok(end[0][0]-x>=6e6-1e-5);
+  assert.equal(x,dot(g.heist.cutoff[s.id].position,right));
+  if(i)assert.ok(end[0][0]-x>5.9e6);
  }
- assert.deepEqual(fleet,original);
+ const expected=structuredClone(g.heist.cutoff.player);
+ assert.ok(Math.abs(len(sub(expected.velocity,p.velocity))/film.duration-5.5*G)<.05);
+ const twin=structuredClone(g);
  step(g,.1,{player:{fire:true,throttle:1}});
  assert.equal(g.time,frame.time);
  assert.deepEqual(p.position,frame.own.position);
  step(g,.1,{player:{proceed:'outage'}});
+ step(twin,.1,{player:{proceed:'outage'}});
  assert.equal(g.heist.phase,'fight');
+ const checkpoint=g.checkpoint;
  assert.equal(snapshot(g).heist.breakaway,undefined);
- assert.equal(g.checkpoint.heist.breakaway,undefined);
+ assert.equal(checkpoint.heist.breakaway,undefined);
+ assert.equal(checkpoint.heist.cutoff,undefined);
+ assert.deepEqual(checkpoint.ships,twin.checkpoint.ships);
+ const coast=Math.round(checkpoint.time-frame.time-film.duration);
+ assert.ok(coast>=360);
+ for(let t=0;t<coast;t++)Object.assign(expected,orbitalStep(expected.position,expected.velocity,1,g.environment.mu));
+ assert.deepEqual(checkpoint.ships[0].position,expected.position);
+ assert.deepEqual(checkpoint.ships[0].velocity,expected.velocity);
+ assert.equal(checkpoint.ships[0].thrust,0);
+ assert.equal(checkpoint.ships[2].destroyed,true);
 });
 test('escape requires intact sensors and drive, advances the coast and regroups interceptors',()=>{
  for(const damage of [p=>p.engines--,p=>p.sensorSuite.clusters[0].instruments.forEach(i=>i.health=0)]){
@@ -85,6 +100,13 @@ test('escape requires intact sensors and drive, advances the coast and regroups 
  assert.equal(g.heist.sweaty,undefined);
  const launcher=g.ships.find(s=>s.id===g.heist.launcher);
  assert.equal(launcher.model,'Lonestar');
+ const [cat,...fleet]=g.checkpoint.ships;
+ const inbound=fleet.filter(s=>{
+  const gap=sub(cat.position,s.position);
+  return len(gap)<1e6&&dot(gap,sub(s.velocity,cat.velocity))>0;
+ });
+ assert.ok(inbound.length>=5);
+ assert.ok(len(sub(cat.position,launcher.position))<500000);
  for(const s of g.ships.slice(1)){
   g.heist.nextSalvo=0;
   g.tracks[s.id].position=add(s.position,[0,10000,0]);

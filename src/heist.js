@@ -12,6 +12,7 @@ import {mountLayouts} from './ship-geometry.js';
 import {shipModel} from './fleet.js';
 import {orbitalStep,orbitalGravity} from './orbital.js';
 import {createEnvironment} from './astronomy.js';
+import {escapeFlight} from './breakaway.js';
 
 // Leela's 7.3 g calculation in chapter 19 is the rejected straight-line plan.
 // Crew tolerances govern sustained flight. The drive still has its full burst range.
@@ -104,31 +105,62 @@ export function startHeist(g){
   g.heist.contacts[s.id].firm=g.tracks[s.id].firm=false;
  }
 }
+function planBreakaway(g){
+ const active=g.ships.filter(s=>!s.destroyed);
+ const flight=escapeFlight(active.map(s=>({
+  position:s.position,velocity:s.velocity,thrust:s===g.ships[0]?pilotLimit*G:availableThrust(s)
+ })),g.environment.mu);
+ g.heist.breakaway=flight.film;
+ // Only anonymous projected points go to the display. Keep the actual
+ // state in the simulation, keyed by ship so losses cannot shift slots.
+ g.heist.cutoff=Object.fromEntries(active.map((s,i)=>[s.id,flight.ends[i]]));
+}
+
 function regroup(g){
- const [p,...hunters]=g.ships,h=g.heist;
- delete h.breakaway;
- // A longer chase leaves a larger gap. Wait until a vanguard can reach
- // the coasting ship even when the player held maximum sustained thrust.
+ const [p,...hunters]=g.ships,h=g.heist,mu=g.environment.mu;
+ if(!h.cutoff)planBreakaway(g);
+ const burn=h.breakaway.duration;
+ for(const s of g.ships){
+  if(h.cutoff[s.id])Object.assign(s,h.cutoff[s.id]);
+  else for(let j=0;j<burn;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,mu));
+ }
+ delete h.breakaway;delete h.cutoff;
+ // White Cat has lost thrust. Allow a vanguard to catch up by burning
+ // for half the outage and coasting the rest. A burn lasting b seconds
+ // adds a*b*(t-b/2) metres by time t. Never move a ship into a fixed slot.
  let coast=360;
- const live=hunters.filter(s=>!s.destroyed&&s.engines>0);
- while(coast<3600&&live.filter(s=>{
+ const live=hunters.filter(s=>!s.destroyed&&availableThrust(s)>0);
+ while(coast<5400&&live.filter(s=>{
   const delta=add(sub(p.position,s.position),scale(sub(p.velocity,s.velocity),coast));
-  return len(delta)<=.5*pursuitLimit*G*s.engines/100*coast**2;
+  return len(delta)<=availableThrust(s)*.375*coast**2;
  }).length<Math.min(5,live.length))coast+=30;
- // Coast under Sedna gravity. Pursuers burn towards a crossing point beyond
- // the outage, bounded by the same thrust available in live flight.
- for(let t=0;t<coast;t++)Object.assign(p,orbitalStep(p.position,p.velocity,1,g.environment.mu,[0,0,0]));
+ for(let t=0;t<coast;t++)Object.assign(p,orbitalStep(p.position,p.velocity,1,mu));
+ // Keep the staggered flybys. Give the rest of the fleet another minute
+ // under power so nearby stragglers can join the leading group.
+ const powered=coast/2+60;
  for(const [i,s] of hunters.entries()){
   delete s.behindSedna;
   const eta=i===0?18:45+7*(i%9),t=coast+eta;
   const delta=sub(add(sub(p.position,s.position),scale(p.velocity,eta)),scale(s.velocity,t));
-  const a=scale(unit(delta),s.destroyed?0:Math.min(pursuitLimit*G*s.engines/100,2*len(delta)/(coast*(coast+2*eta))));
-  for(let j=0;j<coast;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,g.environment.mu,a));
-  s.properAcceleration=a;s.engineThrust=s.thrust=len(a);
-  s.forward=unit(sub(p.position,s.position));s.up=unit(cross(cross(s.forward,s.up),s.forward));
-  s.nextVolley=g.time+coast+7+i*1.4;
+  const a=scale(unit(delta),s.destroyed?0:Math.min(availableThrust(s),len(delta)/(powered*(t-powered/2))));
+  for(let j=0;j<coast;j++)Object.assign(s,orbitalStep(s.position,s.velocity,1,mu,j<powered?a:undefined));
+  s.nextVolley=g.time+burn+coast+7+i*1.4;
  }
- resetEncounter(g,coast);
+ for(const s of g.ships){
+  s.throttle=s.engineThrust=s.thrust=0;s.properAcceleration=[0,0,0];s.gravity=s.acceleration;
+  s.forward=unit(s===p?p.velocity:sub(p.position,s.position));
+  let side=cross(s.forward,s.up);
+  if(len(side)<1e-6)side=cross(s.forward,Math.abs(s.forward[1])<.9?[0,1,0]:[1,0,0]);
+  s.up=unit(cross(side,s.forward));
+  s.angularVelocity=[0,0,0];s.angularMomentum=[0,0,0];
+  advanceBattery(s,burn+coast);
+  s.cooldown=s.empCooldown=0;
+  for(let t=0;t<coast;t++){
+   updateCrew(s,1);
+   if(s.crew.every(m=>!m.blackout&&!m.strain))break;
+  }
+ }
+ resetEncounter(g,burn+coast);
  const near=hunters.filter(s=>!s.destroyed&&s.weapons>0&&s.ammo.emp>0).sort((a,b)=>distance(a,p)-distance(b,p));
  h.launcher=(near.find(s=>s.model==='Lonestar'&&distance(s,p)<500000)??near[0])?.id;
  h.phase='fight';h.clock=0;h.lastBlast=0;h.nextSalvo=null;h.openingSalvo=true;h.remaining=0;
@@ -456,12 +488,7 @@ export function advanceHeist(g){
   h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
   if(!h.intact)h.phase='defeat';
   else if(!h.escapeGoal){
-   // Freeze the complete formation for the cinematic, including ships
-   // outside sensor coverage. No target IDs or live tracks leave this phase.
-   h.breakaway=g.ships.filter(s=>!s.destroyed).map(s=>({
-    position:[...s.position],velocity:[...s.velocity],
-    thrust:s===p?pilotLimit*G:availableThrust(s)
-   }));
+   planBreakaway(g);
    h.phase='outage';p.throttle=p.thrust=p.engineThrust=0;p.properAcceleration=[0,0,0];
   }
  }
