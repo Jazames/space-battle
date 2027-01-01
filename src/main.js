@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id),renderer=createRenderer($('space'),setti
 const cockpit=createCockpit(renderer,hud,settings);
 let environmentOptions={date:'2100-03-14',body:'Europa',altitudeKm:500,phaseDeg:0,inclinationDeg:0};
 const audio=createGameAudio();audio.setVolume(settings.volume);let menuOpen=true,reminderOffered=false;
-let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),accumulator=0,networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,dispersion=DEFAULT_DISPERSION,pendingDamage={},lastSnapshot=null;
+let game=createGame('training',environmentOptions),paused=true,keys={},remoteInput={},guestSnapshot=null,lastTime=performance.now(),networkClock=0,role='local',pendingFire=false,pendingLaunch=false,throttle=0,dispersion=DEFAULT_DISPERSION,pendingDamage={},lastSnapshot=null;
 let nextSave=0;
 const encoders=new Map(),decoder=new SnapshotDecoder(),snapshotBuffer=new SnapshotBuffer();
 let matchId=crypto.randomUUID(),receivedMatchId=null;
@@ -100,6 +100,10 @@ const simulation=new SimulationClient(result=>{
   if(result.guests)sendViews(result.guests);
   if(result.checkpoint)network.checkpoint(result.checkpoint);
  }
+ // Read the latest controls and new track. Throttle changes were already
+ // integrated by frame(), and one-shot inputs are consumed only on dispatch.
+ const due=simulation.takeElapsed();
+ if(due&&!menuOpen&&!isPaused())advanceSimulation(due,lastSnapshot,command(0,lastSnapshot));
 },message=>{paused=true;$('pause').textContent='Resume';$('toast').textContent='SIMULATION ERROR · '+message;});
 simulation.reset(game);
 function reset(scenario=$('scenario').value,restored=null){
@@ -109,7 +113,7 @@ function reset(scenario=$('scenario').value,restored=null){
  const options={...environmentOptions,models:selectedModels()};
  if(mode==='dogfight')options.altitudeKm=customDogfightAltitude;
  game=restored??createGame(mode,options);
- game.aiDifficulty=settings.difficulty;lastSnapshot=null;accumulator=0;paused=role==='host'&&!network.host.ready;
+ game.aiDifficulty=settings.difficulty;lastSnapshot=null;paused=role==='host'&&!network.host.ready;
  resetPilot(game.ships[0].throttle);$('pause').textContent='Pause';simulation.reset(game);
  if(role==='host'){
   network.checkpoint(structuredClone(game));nextSave=game.time+2;
@@ -159,6 +163,23 @@ function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial
  $('toast').textContent=s.status!=='active'?(s.status==='draw'?'MUTUAL DESTRUCTION':s.status==='victory'?'VICTORY':'VESSEL LOST')+' · Restart to fly again':paused?'SIMULATION PAUSED':s.time-o.lastIntercept<1.5?'POINT DEFENSE · INTERCEPT CONFIRMED':incoming?'INCOMING · closest approach '+incoming.eta.toFixed(1)+'s · '+incoming.closestApproach.toFixed(0)+'m':o.components.some(c=>c.health<25)?'CRITICAL COMPONENT DAMAGE':o.hull<50?'HULL DAMAGE · '+o.hull.toFixed(0)+'% REMAINING':'';
  for(const id of ['epochDate','orbitBody','orbitAltitude','orbitPhase','orbitInclination','applyLocation','restart','scenario','pause'])$(id).disabled=role==='guest';$('locationButton').disabled=tutorial.active||!!s.heist;vitals(s);const audit=$('aiAudit');if(!audit.hidden)audit.textContent=role==='local'?JSON.stringify(game.aiDebug,null,2):'AI audit is available in local scenarios only.';
 }
+function advanceSimulation(h,s,c){
+ const inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};
+ if(role==='host')Object.assign(inputs,remoteInput);
+ const viewers=role==='host'&&network.host.ready&&networkClock>=.05?network.host.roster.map(p=>p.id):false;
+ const save=role==='host'&&game.time>=nextSave;
+ if(simulation.worker)simulation.advance(h,inputs,settings.difficulty,viewers,save);
+ else{
+  step(game,h,inputs);
+  if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
+  lastSnapshot=snapshot(game);
+  if(viewers)sendViews(Object.fromEntries(viewers.map(id=>[id,snapshot(game,id)])));
+  if(save)network.checkpoint(game);
+ }
+ if(viewers)networkClock=0;
+ if(save)nextSave=game.time+2;
+ consumeActions();
+}
 let nextHUDAt=0;
 function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(menuOpen){requestAnimationFrame(frame);return;}
  const s=role==='guest'?guestSnapshot:(lastSnapshot||snapshot(game));
@@ -167,24 +188,9 @@ function frame(now){const dt=Math.min((now-lastTime)/1000,.1);lastTime=now;if(me
   const c=stopped?{}:command(dt,s);
   if(role==='guest'){networkClock+=dt;if(!stopped&&networkClock>=.05&&network.guest.ready&&network.guest.send({type:'input',matchId:receivedMatchId,command:c})){networkClock=0;pendingFire=pendingLaunch=false;pendingDamage={};}}
   else if(!stopped){
-   accumulator=Math.min(.1,accumulator+dt);networkClock+=dt;
-   if(accumulator>=1/60&&!simulation.busy){
-    const h=Math.floor((accumulator+1e-9)*60)/60;
-    const inputs=s.status==='active'||s.heist?.phase==='defeat'?{player:c}:{};
-    if(role==='host')Object.assign(inputs,remoteInput);
-    const viewers=role==='host'&&network.host.ready&&networkClock>=.05?network.host.roster.map(p=>p.id):false;
-    const save=role==='host'&&game.time>=nextSave;
-    if(simulation.worker)simulation.advance(h,inputs,settings.difficulty,viewers,save);
-    else{
-     step(game,h,inputs);
-     if(s.heist?.phase==='defeat'&&game.heist?.phase!=='defeat')resetPilot(game.ships[0].throttle);
-     lastSnapshot=snapshot(game);
-     if(viewers)sendViews(Object.fromEntries(viewers.map(id=>[id,snapshot(game,id)])));
-     if(save)network.checkpoint(game);
-    }
-    accumulator-=h;if(viewers)networkClock=0;if(save)nextSave=game.time+2;
-    consumeActions();
-   }
+   networkClock+=dt;
+   const h=simulation.takeElapsed(dt);
+   if(h)advanceSimulation(h,s,c);
   }
   const current=role==='guest'?(snapshotBuffer.sample(now)||guestSnapshot):(lastSnapshot||s);heistUI.update(current.heist);renderer.setFleet(shipModel(current.own.model),shipModel(current.contact.model));renderer.render(current);
   if(current.school){
