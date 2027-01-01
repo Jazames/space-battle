@@ -167,11 +167,12 @@ export function createGunneryHUD(canvas,renderer){
    if(age<1.5){ctx.globalAlpha=1-age/1.5;ctx.beginPath();ctx.arc(point.x,point.y,12+age*45,0,Math.PI*2);ctx.stroke();}
    ctx.restore();
   }
-  const obstacles=leaders.map(p=>({x:p.x-24,y:p.y-24,width:340,height:86}));
+  const panels=[];
   // Read actual responsive panel bounds rather than duplicating CSS breakpoints.
-  if(typeof document!=='undefined')for(const element of document.querySelectorAll('header,#contactCards,.ship-status,.target-status,.weapon-dock,.drive-status,.crew-panel,#missileWarning')){
-   if(element.hidden)continue;const r=element.getBoundingClientRect();if(r.width&&r.height)obstacles.push({x:r.left-box.left,y:r.top-box.top,width:r.width,height:r.height});
+  if(typeof document!=='undefined')for(const element of document.querySelectorAll('header,#contactCards,.ship-status,.target-status,.weapon-dock,.drive-status,.crew-panel,#missileWarning,#dogfightCountdown')){
+   if(element.hidden)continue;const r=element.getBoundingClientRect();if(r.width&&r.height)panels.push({x:r.left-box.left,y:r.top-box.top,width:r.width,height:r.height});
   }
+  const obstacles=leaders.map(p=>({x:p.x-24,y:p.y-24,width:340,height:86})).concat(panels);
   for(const group of clusterRailgunFlashes(flashes,s.time).slice(0,4)){
    const alert=group.nearest.alert,eta=alert.arrivalAt-s.time,count=group.flashes.length;
    const title='RAILGUN FLASH'+(count>1?' ×'+count:'');
@@ -189,7 +190,9 @@ export function createGunneryHUD(canvas,renderer){
    const count=samples[shot.size];ctx.fillStyle='#b5f5e6';for(let i=0;i<count;i++){const [x,y]=diskPoint(count,i,42);ctx.globalAlpha=.2+.25*Math.sin(i+s.time)**2;ctx.beginPath();ctx.arc(center.x+x*radius,center.y+y*radius,shot.size==='large'?2:1,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=.85;ctx.fillText(`${(footprint*2).toFixed(0)} m dispersion`,center.x+radius+10,center.y);ctx.globalAlpha=1;
   }
   ctx.strokeStyle='#ecf7ff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(pointer.x,pointer.y,4,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#ffffff33';if(center.visible){ctx.beginPath();ctx.moveTo(pointer.x,pointer.y);ctx.lineTo(center.x,center.y);ctx.stroke();}
-  drawFlightMarkers(ctx,s,renderer,box);
+  // The cursor's fallback contact isn't a selection. A selected track still
+  // gets its bearing when there is no reachable firing solution.
+  drawFlightMarkers(ctx,s,renderer,box,active?.id===lockedId?active:null,panels);
   return solution;
  }
  return {select(id){lockedId=id??null;},get selected(){return lockedId;},setPointer,aim,draw,click,reset};

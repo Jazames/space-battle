@@ -13,11 +13,23 @@ test('clicking the displayed intercept locks a moving prediction and empty click
  const ctx=new Proxy({},{get:(o,k)=>o[k]||(()=>{}),set:(o,k,v)=>(o[k]=v,true)}),canvas={width:0,height:0,getContext:()=>ctx,getBoundingClientRect:()=>({width:1000,height:700})};
  const renderer={project:p=>({x:p[0]/100+500,y:p[2]/100+200,visible:true}),cameraAxes:()=>({right:[1,0,0]}),aimDirection:()=>[1,0,0]};
  const hud=createGunneryHUD(canvas,renderer),s=snapshot(createGame());
- hud.draw(s,{delay:.2,dispersion:.008,size:'medium'});
+ const labels=[],redraw=()=>{
+  labels.length=0;
+  ctx.fillText=text=>labels.push(text);
+  hud.draw(s,{delay:.2,dispersion:.008,size:'medium'});
+  return labels.filter(t=>t.startsWith('TARGET')).length;
+ };
+ assert.equal(redraw(),0);
  const lead=predictedIntercept(s.own,s.contact),point=renderer.project(lead.position);
  assert.equal(hud.click(point.x,point.y),s.contact.id);assert.equal(hud.aim(s).locked,true);assert.deepEqual(hud.aim(s).direction,lead.direction);
+ assert.equal(redraw(),1);
  s.contact.velocity[0]+=500;assert.deepEqual(hud.aim(s).direction,predictedIntercept(s.own,s.contact).direction);
- hud.click(-10000,-10000);assert.equal(hud.aim(s).locked,false);assert.deepEqual(hud.aim(s).direction,[1,0,0]);hud.reset();
+ hud.click(-10000,-10000);assert.equal(hud.aim(s).locked,false);assert.deepEqual(hud.aim(s).direction,[1,0,0]);
+ assert.equal(redraw(),0);
+ hud.select(s.contact.id);
+ assert.equal(redraw(),1);
+ hud.reset();
+ assert.equal(redraw(),0);
 });
 test('overlapping flashes share one group with nearest future arrival and exact count',()=>{
  const flashes=Array.from({length:12},(_,i)=>({point:{x:500+i,y:300-i},alert:{id:i,arrivalAt:100+i}}));flashes.push({point:{x:800,y:300},alert:{id:'far',arrivalAt:104}});
