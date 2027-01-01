@@ -3,8 +3,31 @@ import assert from 'node:assert/strict';
 import {flashWave,orbitPath,mapProjection,headingCone} from '../src/orbit-map.js';
 import {createGame,step} from '../src/sim.js';
 import {blast} from '../src/combat.js';
-import {pilotQuality,pilotRange} from '../src/cockpit.js';
+import {pilotDirections,pilotQuality,pilotRange} from '../src/cockpit.js';
 import {initializeSensors} from '../src/sensor-suite.js';
+
+test('pilot orbital markers use the body frame, independent of attitude and roll',()=>{
+ const ship={position:[5000,0,0],velocity:[3,4,0],forward:[0,0,1],up:[1,0,0]};
+ const marks=pilotDirections(ship);
+ const at=name=>marks.find(m=>m.label===name).vector;
+ assert.equal(marks.length,6);
+ assert.ok(Math.abs(at('VEL')[0]-.6)<1e-12);
+ assert.ok(Math.abs(at('VEL')[1]-.8)<1e-12);
+ assert.deepEqual(at('NORMAL'),[0,0,1]);
+ assert.deepEqual(at('RAD OUT'),[1,0,0]);
+ for(const [a,b] of [['VEL','RETRO'],['NORMAL','ANTI-NORMAL'],['RAD OUT','RAD IN']]){
+  assert.deepEqual(at(b),at(a).map(x=>-x));
+ }
+ assert.deepEqual(pilotDirections({...ship,forward:[1,0,0],up:[0,1,0]}),marks);
+ assert.equal(pilotDirections({...ship,velocity:[3,-4,0]}).find(m=>m.label==='NORMAL').vector[2],-1);
+});
+
+test('pilot hides undefined axes while stopped or flying straight down',()=>{
+ const directions=v=>pilotDirections({position:[0,0,5e6],velocity:v}).map(m=>m.label);
+ assert.deepEqual(directions([0,0,0]),['RAD OUT','RAD IN']);
+ assert.deepEqual(directions([0,0,-5000]),['VEL','RETRO','RAD OUT','RAD IN']);
+ assert.deepEqual(directions([1e-8,0,-5000]),directions([0,0,-5000]));
+});
 
 test('coasting paths follow the velocity and close after one revolution',()=>{
  const ship={position:[100,0,0],velocity:[0,0,-10]};

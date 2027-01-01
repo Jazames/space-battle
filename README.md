@@ -27,6 +27,7 @@ Publish `dist/` to GitHub Pages or another static host. Relative asset paths sup
 
 ## Controls
 
+- Pilot navigation uses the current orbital body as its reference. Cyan VEL and RETRO circles mark prograde and retrograde. Purple NORMAL and ANTI-NORMAL triangles mark the two directions perpendicular to the orbital plane. Gold RAD OUT and RAD IN diamonds point away from and toward the body. Follow the edge chevrons to bring a direction into view. AFT means behind the ship.
 - Pilot contact markers show range in metres or kilometres. A tilde marks an estimate. The map’s cyan cone points along the ship’s nose in 3D. The white dotted path shows where its velocity takes it.
 - Select a ship or missile in combat or on the map. The combat view’s TARGET arrow points to the current track, even when there’s no firing solution. If the target leaves the view, follow the edge arrow. BEHIND means it’s behind the camera.
 - Mouse: request railgun aim. The actual barrel slews at limited track/elevation speeds; the authored 200-degree track has end stops. White cursor is requested aim; green circle is the current barrel direction and dispersion footprint. Hold Space to fire. Fast-Burn Liner and Heian Maru have two mounts each, and Lonestar has three. All mounts track the same point and take turns firing. The dock shows the next mount and its heat. Each has independent cooling and skips its turn while out of alignment or unavailable.
