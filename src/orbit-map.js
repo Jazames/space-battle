@@ -105,10 +105,11 @@ export function createMap(canvas,hud,focus,settings){
  canvas.ondblclick=e=>{if(settings.swapMouse)return;const hit=pick(e);if(hit)focus(hit.id);};
  return {reset,draw(s,now){
   if(!canvas.clientWidth||(!controls.dragging&&now<next))return;
-  const scaleMode=s.school?'school':['intro','chase'].includes(s.heist?.phase)?'wide':'normal';
+  const scaleMode=s.school?'school':s.scenario==='dogfight'?'dogfight':['intro','chase'].includes(s.heist?.phase)?'wide':'normal';
   if(mode!==scaleMode){
    mode=scaleMode;
-   radius=mode==='school'?52000:mode==='wide'?6500000:250000;
+   // Leave room for the 500 km opening contact and its range label.
+   radius={school:52000,dogfight:750000,wide:6500000,normal:250000}[mode];
   }
   next=now+50;hits=[];
   const {ctx:g,w,h}=surface(canvas),cx=w/2,cy=h/2,k=Math.min(cx,cy)/radius;
