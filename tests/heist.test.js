@@ -6,6 +6,7 @@ import {advanceHeist,canIntercept,crossingCourse,aboveHorizon,aftEscape,hunterCo
 import {blast,destroy} from '../src/combat.js';
 import {scale,add,sub,dot,cross,len,unit,rotate} from '../src/flight.js';
 import {updateCrew,STANDARD_GRAVITY as G} from '../src/crew.js';
+import {escapeFlight} from '../src/breakaway.js';
 
 const setup=()=>createGame('sedna-heist',{body:'Earth',models:{player:'Lonestar'}});
 test('Sedna has 36 pursuers, an outer cordon and two crew with ordinary overload mechanics',()=>{
@@ -41,6 +42,38 @@ function clearFleet(){
  }
  return g;
 }
+test('breakaway shows all surviving ships falling behind without advancing the outage or the fight',()=>{
+ const g=clearFleet(),[p,a,b]=g.ships;
+ assert.equal(snapshot(g).heist.breakaway,undefined);
+ p.engineThrust=5.5*G;
+ // One fast ship ahead and off the escape course, and one destroyed.
+ a.position=add(add(p.position,scale(p.forward,2e6)),scale(p.up,6e6));
+ a.velocity=scale(p.forward,12000);
+ b.destroyed=true;
+ advanceHeist(g);
+ const frame=snapshot(g);
+ assert.equal(frame.heist.phase,'outage');
+ const fleet=frame.heist.breakaway;
+ assert.equal(fleet.length,36);
+ assert.deepEqual(fleet[0].position,p.position);
+ assert.equal(fleet[0].thrust,5.5*G);
+ assert.equal(fleet[1].thrust,4*G);
+ const original=structuredClone(fleet);
+ const flight=escapeFlight(fleet),start=flight.at(0),end=flight.at(flight.duration);
+ assert.ok(start[1][0]>start[0][0]);
+ for(const [x,y] of end.slice(1)){
+  assert.ok(Number.isFinite(y));
+  assert.ok(end[0][0]-x>=6e6-1e-5);
+ }
+ assert.deepEqual(fleet,original);
+ step(g,.1,{player:{fire:true,throttle:1}});
+ assert.equal(g.time,frame.time);
+ assert.deepEqual(p.position,frame.own.position);
+ step(g,.1,{player:{proceed:'outage'}});
+ assert.equal(g.heist.phase,'fight');
+ assert.equal(snapshot(g).heist.breakaway,undefined);
+ assert.equal(g.checkpoint.heist.breakaway,undefined);
+});
 test('escape requires intact sensors and drive, advances the coast and regroups interceptors',()=>{
  for(const damage of [p=>p.engines--,p=>p.sensorSuite.clusters[0].instruments.forEach(i=>i.health=0)]){
   const g=clearFleet();damage(g.ships[0]);advanceHeist(g);assert.equal(g.heist.phase,'defeat');

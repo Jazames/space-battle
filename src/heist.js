@@ -106,6 +106,7 @@ export function startHeist(g){
 }
 function regroup(g){
  const [p,...hunters]=g.ships,h=g.heist;
+ delete h.breakaway;
  // A longer chase leaves a larger gap. Wait until a vanguard can reach
  // the coasting ship even when the player held maximum sustained thrust.
  let coast=360;
@@ -455,6 +456,12 @@ export function advanceHeist(g){
   h.intact=p.engines===100&&p.damage.fusion.state==='online'&&p.sensors>0&&p.sensorSuite.clusters.every(c=>c.instruments.some(i=>i.health>0&&i.ranging)&&c.instruments.some(i=>i.health>0&&i.band.startsWith('visible')));
   if(!h.intact)h.phase='defeat';
   else if(!h.escapeGoal){
+   // Freeze the complete formation for the cinematic, including ships
+   // outside sensor coverage. No target IDs or live tracks leave this phase.
+   h.breakaway=g.ships.filter(s=>!s.destroyed).map(s=>({
+    position:[...s.position],velocity:[...s.velocity],
+    thrust:s===p?pilotLimit*G:availableThrust(s)
+   }));
    h.phase='outage';p.throttle=p.thrust=p.engineThrust=0;p.properAcceleration=[0,0,0];
   }
  }
