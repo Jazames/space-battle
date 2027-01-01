@@ -6,6 +6,29 @@ import {projectileIndex} from '../src/projectile-index.js';
 import {projectileClouds} from '../src/projectile-clouds.js';
 import {captureProjectiles} from '../src/projectile-history.js';
 import {createMissile} from '../src/missiles.js';
+import {recordProjectiles} from '../src/sensors.js';
+
+test('history cutoff matches every observer and cloud edge across near and distant passes',()=>{
+ const c=299792458,origin=8e11;
+ for(const span of [1200,6e6,3e7])for(const [offset,radius] of [[3000,0],[-.06*c,0],[.05*c-span,2],[.07*c,8e6],[3*c,0]]){
+  const g={ships:[0,-span,span/2].map(x=>({position:[origin+x,0,0]})),time:0};
+  g.projectiles=[-radius,radius].map((x,i)=>({id:i,kind:'fragment',shotId:1,
+   position:[origin+offset+x,0,0],velocity:[1,0,0]}));
+  const times=[];
+  for(let i=0;i<150;i++){
+   g.time=i/60;
+   recordProjectiles(g);
+   times.push(g.time);
+   let horizon=.1;
+   for(const s of g.ships)for(const p of g.projectileHistory.at(-1).projectiles){
+    const distance=Math.hypot(...s.position.map((v,k)=>v-p.position[k]))+(p.cloudRadius||0);
+    horizon=Math.max(horizon,Math.min(2,distance/c+.05));
+   }
+   while(times.length>2&&times[1]<g.time-horizon)times.shift();
+   assert.deepEqual(g.projectileHistory.map(f=>f.time),times);
+  }
+ }
+});
 
 test('exact fragments reuse endpoints without changing sweeps, history or lunar gravity',()=>{
  for(const body of ['Sedna','Europa']){

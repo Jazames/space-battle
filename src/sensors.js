@@ -103,7 +103,49 @@ export function updateSensors(g,dt){
 
 
 export function signalArrived(now,observer,signal){return now-signal.time>=len(sub(signal.emissionPosition||signal.position,observer))/C;}
-export function recordProjectiles(g){g.projectileHistory??=[];g.projectileHistory.push({time:g.time,projectiles:captureProjectiles(g)});let horizon=.1;for(const ship of g.ships)for(const p of g.projectileHistory.at(-1).projectiles)horizon=Math.max(horizon,Math.min(2,(Math.hypot(ship.position[0]-p.position[0],ship.position[1]-p.position[1],ship.position[2]-p.position[2])+(p.cloudRadius||0))/C+.05));while(g.projectileHistory.length>2&&g.projectileHistory[1].time<g.time-horizon)g.projectileHistory.shift();}
+function separation(a,b){
+ return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+}
+function projectileHorizon(ships,projectiles){
+ let horizon=.1;
+ if(!ships.length||!projectiles.length)return horizon;
+ // A near pass can expose thousands of individual shards. Bound all
+ // observers by a sphere so most shards need just one distance check.
+ const origin=ships[0].position;
+ let observerRadius=0;
+ for(const s of ships)observerRadius=Math.max(observerRadius,separation(origin,s.position));
+ for(const p of projectiles){
+  const radius=p.cloudRadius||0;
+  const bound=observerRadius+separation(origin,p.position)+radius;
+  // Keep a metre of slack at the cutoff. Only exact distances can
+  // extend the history, since retaining extra frames affects tracking.
+  if(bound+1<(horizon-.05)*C)continue;
+  for(const s of ships){
+   horizon=Math.max(horizon,(separation(s.position,p.position)+radius)/C+.05);
+   if(horizon>=2)return 2;
+  }
+ }
+ return horizon;
+}
+export function recordProjectiles(g){
+ const history=g.projectileHistory??=[],projectiles=captureProjectiles(g);
+ history.push({time:g.time,projectiles});
+ const horizon=projectileHorizon(g.ships,projectiles);
+ while(history.length>2&&history[1].time<g.time-horizon)history.shift();
+}
+
+// Delayed observations can revisit a frame. Index it only on demand,
+// outside the game state so checkpoints never carry the lookup tables.
+const historyIndices=new WeakMap();
+function sampleById(frame,id){
+ let index=historyIndices.get(frame);
+ if(!index){
+  index=new Map();
+  for(const p of frame.projectiles)index.set(p.id,p);
+  historyIndices.set(frame,index);
+ }
+ return index.get(id);
+}
 export function observedProjectiles(g,own,displayOnly=false,missileWarnings){
  const ownRounds=[];
  for(const c of projectileIndex(g.projectiles).batches){
@@ -113,7 +155,7 @@ export function observedProjectiles(g,own,displayOnly=false,missileWarnings){
  if(own.sensors<=0||own.sensorBlackout>0){if(own.sensorSuite){own.sensorSuite.bearingContacts=[];own.sensorSuite.activeTracks=0;}return ownRounds;}
  const history=g.projectileHistory||[],candidates=new Map();
  for(let i=history.length-1;i>=0;i--)for(const p of history[i].projectiles)if(p.owner!==own.id&&!candidates.has(p.id))candidates.set(p.id,p);
- const indices=new Map(),seen=[],used=new Map(),bearingContacts=[];
+ const seen=[],used=new Map(),bearingContacts=[];
  const priority=own.sensorSuite?.priority;
  if(priority==='selected'||priority==='ships')for(const c of own.sensorSuite?.clusters||[])for(const i of c.instruments)used.set(i.id,1);
  const rank=p=>priority==='debris'?((p.kind==='fragment'||p.kind==='fragment-cloud')?0:1):priority==='missiles'?(p.kind==='missile'?0:1):0;
@@ -126,8 +168,8 @@ export function observedProjectiles(g,own,displayOnly=false,missileWarnings){
   const time=g.time-distance/C;let lo=0,hi=history.length-1;
   if(!history.length||history[0].time>time)continue;
   while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(history[mid].time<=time)lo=mid;else hi=mid-1;}
-  const frame=history[lo];if(!indices.has(lo))indices.set(lo,new Map(frame.projectiles.map(p=>[p.id,p])));
-  const p=indices.get(lo).get(candidate.id);if(!p||!signalArrived(g.time,own.position,{time:frame.time,position:p.position}))continue;
+  const frame=history[lo],p=sampleById(frame,candidate.id);
+  if(!p||!signalArrived(g.time,own.position,{time:frame.time,position:p.position}))continue;
   if(belowHorizon(g,own.position,p.position))continue;
   const coverage=sensorCoverage(own,p.position,{thrust:p.kind==='missile'&&p.burning?1:0,driveMode:'chemical'},remaining);
   const camera=coverage.instruments.find(i=>(i.band.startsWith('visible')||i.band.endsWith('-ir'))&&(used.get(i.id)||0)<Math.floor(i.capacity*sensorOperatingQuality(own,i)));
