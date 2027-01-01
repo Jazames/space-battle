@@ -33,6 +33,11 @@ export const BODIES={
  Callisto:{radius:2410300,mu:7.179289e12,color:'#6f6963'}
 };
 const moonAxis={Io:421700000,Europa:671034000,Ganymede:1070412000,Callisto:1882709000};
+// Low dogfight starts allow a 500 km sight line to pass behind the body.
+export const LOW_DOGFIGHT_ORBITS_KM=Object.freeze({Io:8,Ganymede:6,Sedna:50});
+export function minimumAltitudeKm(body,dogfight){
+ return dogfight&&Object.hasOwn(LOW_DOGFIGHT_ORBITS_KM,body)?LOW_DOGFIGHT_ORBITS_KM[body]:100;
+}
 export function galileanAltitudeLimitKm(body){
  if(!moonAxis[body])return Infinity;
  const b=BODIES[body],hill=moonAxis[body]*Math.cbrt(b.mu/(3*BODIES.Jupiter.mu));
@@ -57,7 +62,8 @@ export function createEnvironment(options={},elapsedSeconds=0) {
  if(!Number.isFinite(epoch.getTime())||epoch.toISOString().slice(0,10)!==settings.date) throw new RangeError('Invalid UTC date');
  if(epoch.getUTCFullYear()<2026||epoch.getUTCFullYear()>2326) throw new RangeError('Supported years: 2026 through 2326');
  for(const field of ['altitudeKm','phaseDeg','inclinationDeg']) if(!Number.isFinite(settings[field])) throw new RangeError(`${field} must be finite`);
- if(settings.altitudeKm<100||settings.altitudeKm>100000) throw new RangeError('Altitude must be between 100 and 100000 km');
+ const minimum=minimumAltitudeKm(settings.body,settings.dogfight);
+ if(settings.altitudeKm<minimum||settings.altitudeKm>100000)throw new RangeError(`Altitude must be between ${minimum} and 100000 km`);
  if(settings.inclinationDeg<0||settings.inclinationDeg>180) throw new RangeError('Inclination must be between 0 and 180 degrees');
  if(settings.phaseDeg<0||settings.phaseDeg>360) throw new RangeError('Phase must be between 0 and 360 degrees');
  if(settings.altitudeKm>galileanAltitudeLimitKm(settings.body))throw new RangeError('Moon orbit must stay below 40% of its Hill radius');

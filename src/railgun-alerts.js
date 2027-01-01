@@ -1,5 +1,6 @@
 import {sensorCoverage} from './sensor-suite.js';
 import {signalArrived} from './sensors.js';
+import {belowHorizon} from './dogfight.js';
 import {RAILGUN_SPEED} from './ballistics.js';
 import {len,sub} from './flight.js';
 export function observeRailgunAlerts(g,own){
@@ -8,6 +9,7 @@ export function observeRailgunAlerts(g,own){
  for(const pulse of g.weaponSignals||[]){
   if(pulse.owner===own.id||g.time-pulse.time>35||own.railgunSeen[pulse.id]!==undefined||!signalArrived(g.time,own.position,pulse))continue;
   own.railgunSeen[pulse.id]=g.time;
+  if(belowHorizon(g,own.position,pulse.position))continue;
   // Only the received pulse and the observer's measured track are used here.
   const coverage=sensorCoverage(own,pulse.position,{railgunEmitting:true});
   if(!coverage.instruments.some(i=>i.band==='triangulation'))continue;

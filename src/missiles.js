@@ -1,3 +1,4 @@
+import {belowHorizon} from './dogfight.js';
 import {cylinderInterval} from './damage-geometry.js';
 import {add,sub,scale,dot,len,unit,cross,futureRoots} from './flight.js';
 import {advanceAttitude} from './rcs.js';
@@ -35,7 +36,7 @@ function observe(g,p,now){
   const frame=frames[i],target=frame.ships.find(s=>s.id===p.targetId);
   const age=now-frame.time;
   if(!target||age<len(sub(target.position,p.position))/C)continue;
-  p.lock=target.hull>0;
+  p.lock=target.hull>0&&!belowHorizon(g,p.position,target.position);
   if(p.lock)p.track={
    position:add(target.position,add(scale(target.velocity,age),scale(target.acceleration,.5*age*age))),
    velocity:add(target.velocity,scale(target.acceleration,age)),
@@ -111,6 +112,7 @@ export function missileAcceleration(g,p,dt,gravity){
   if(pulse.owner!==p.targetId||pulse.time<p.launchedAt||p.seenFire.includes(pulse.id)||
    g.time-pulse.time<len(sub(pulse.position,p.position))/C)continue;
   p.seenFire.push(pulse.id);
+  if(belowHorizon(g,p.position,pulse.position))continue;
   if(!p.evasion)beginEvasion(p,gravity);
  }
  const burn=Math.min(dt,p.burnRemaining,MISSILE_BURN_SECONDS-p.age),acceleration=missileSpeedGain(burn,p.burnRemaining)/dt;

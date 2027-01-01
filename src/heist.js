@@ -2,6 +2,8 @@ import {add,sub,scale,len,dot,unit,cross,rotate,aiCommand,initializeFlight,futur
 import {navigate,steer} from './ai-navigation.js';
 import {observeVolley} from './ai-behavior.js';
 import {signalArrived} from './sensors.js';
+import {aboveHorizon} from './celestial-geometry.js';
+export {aboveHorizon};
 import {RAILGUN_SPEED,shotPattern} from './ballistics.js';
 import {projectileIndex} from './projectile-index.js';
 import {advanceBattery} from './railgun.js';
@@ -101,10 +103,6 @@ export function startHeist(g){
   g.heist.contacts[s.id].hidden=true;
   g.heist.contacts[s.id].firm=g.tracks[s.id].firm=false;
  }
-}
-export function aboveHorizon(a,b,radius){
- const ab=sub(b,a),t=Math.max(0,Math.min(1,-dot(a,ab)/dot(ab,ab)));
- return len(add(a,scale(ab,t)))>=radius;
 }
 function regroup(g){
  const [p,...hunters]=g.ships,h=g.heist;

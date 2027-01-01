@@ -1,5 +1,5 @@
 import {propagateOrbit} from './orbital.js';
-import {BODIES,galileanAltitudeLimitKm} from './astronomy.js';
+import {BODIES,galileanAltitudeLimitKm,LOW_DOGFIGHT_ORBITS_KM} from './astronomy.js';
 import {DOGFIGHT_PASS_SECONDS} from './dogfight.js';
 
 const approach=250000;
@@ -8,8 +8,9 @@ const approach=250000;
 // The velocity correction below handles bodies where that orbit is impossible.
 export function dogfightAltitudeKm(body='Europa'){
  if(!Object.hasOwn(BODIES,body))throw new RangeError('Unknown orbit body');
+ if(Object.hasOwn(LOW_DOGFIGHT_ORBITS_KM,body))return LOW_DOGFIGHT_ORBITS_KM[body];
  const {radius,mu}=BODIES[body];
- let low=100,high=Math.floor(Math.min(100000,galileanAltitudeLimitKm(body)));
+ let low=100,high=Math.min(100000,galileanAltitudeLimitKm(body));
  for(let i=0;i<42;i++){
   const mid=(low+high)/2,r=radius+mid*1000;
   const seconds=r*Math.asin(approach/r)/Math.sqrt(mu/r);

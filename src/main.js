@@ -10,7 +10,7 @@ import {createGameAudio} from './audio.js';
 import {createTutorial} from './tutorial.js';
 import {createContactCards} from './contact-cards.js';
 import {initializeDamageUI,updateDamageUI,damageCommand,resetDamageControls} from './damage-ui.js';
-import {createEnvironment} from './astronomy.js';
+import {createEnvironment,minimumAltitudeKm} from './astronomy.js';
 import {countdownText,weaponsLocked} from './dogfight.js';
 import {dogfightAltitudeKm} from './encounter-orbits.js';
 import {createGame,step,snapshot} from './sim.js';
@@ -140,8 +140,8 @@ function updateHUD(s){results.update(s,{guest:role==='guest',suppressed:tutorial
   $('shipModelStatus').title='Ablative armor · Automatic point defense · Interceptions this match';
  }else $('shipModelStatus').title='';
  $('ownStats').innerHTML=stats([['Hull',o.hull.toFixed(0)+'%'],['Engines / sensors',o.engines.toFixed(0)+' / '+o.sensors.toFixed(0)+'%'],['Railgun health',o.weapons.toFixed(0)+'%'],['Reactor',o.components.find(c=>c.id==='reactor').health.toFixed(0)+'%']]);
- $('locationSummary').textContent=s.environment.body+' · '+s.environment.currentEpoch.slice(0,10)+' UTC';$('trackTitle').textContent=c.destroyed?'TARGET DESTROYED':c.rangeKnown===false?'BEARING ONLY':c.firm?'SENSOR TRACK':'EXTRAPOLATED ESTIMATE';
- $('contactStats').innerHTML=stats([['Range',(c.rangeKnown===false?'~ ':'')+(s.range/1000).toFixed(2)+' km'],['Relative speed',s.relativeSpeed.toFixed(0)+' m/s'],['Uncertainty','±'+c.uncertainty.toFixed(0)+' m']]);$('sensorNote').textContent=c.destroyed?'Destruction confirmed · last observed position':o.sensorBlackout>0?'SENSORS REBOOTING '+o.sensorBlackout.toFixed(1)+' s':'Observation '+Math.max(0,s.time-c.observationTime).toFixed(2)+' s old';
+ $('locationSummary').textContent=s.environment.body+' · '+s.environment.currentEpoch.slice(0,10)+' UTC';$('trackTitle').textContent=c.hidden?'BELOW HORIZON':c.destroyed?'TARGET DESTROYED':c.rangeKnown===false?'BEARING ONLY':c.firm?'SENSOR TRACK':'EXTRAPOLATED ESTIMATE';
+ $('contactStats').innerHTML=c.hidden?'':stats([['Range',(c.rangeKnown===false?'~ ':'')+(s.range/1000).toFixed(2)+' km'],['Relative speed',s.relativeSpeed.toFixed(0)+' m/s'],['Uncertainty','±'+c.uncertainty.toFixed(0)+' m']]);$('sensorNote').textContent=c.hidden?'Waiting for line of sight':c.destroyed?'Destruction confirmed · last observed position':o.sensorBlackout>0?'SENSORS REBOOTING '+o.sensorBlackout.toFixed(1)+' s':'Observation '+Math.max(0,s.time-c.observationTime).toFixed(2)+' s old';
  document.querySelector('.drive-status .eyebrow').textContent=o.damage.fusion.state==='ejecting'?'EMERGENCY EJECTION':o.driveMode==='chemical'?'CHEMICAL DRIVE':o.damage.fusion.state==='offline'?'FUSION OFFLINE':'FUSION DRIVE';
  $('throttleValue').textContent=(o.throttle*100).toFixed(0)+'%';$('throttleFill').style.width=(o.throttle*100)+'%';$('flightStats').textContent=(o.thrust/9.80665).toFixed(2)+' G · '+(Math.hypot(...o.velocity)/1000).toFixed(2)+' km/s';
  const aim=hud.aim(s),round=shot(aim.range);
@@ -260,9 +260,13 @@ $('pause').onclick=()=>{if(role==='guest'||role==='host'&&!network.playing)retur
  if(role==='host')network.host.broadcast({type:'pause',matchId,paused});
  if(paused)$('fire').disabled=$('launch').disabled=true;
  $('pause').textContent=paused?'Resume':'Pause';};$('restart').onclick=()=>{if(tutorial.active)tutorial.restart();else reset();};$('scenario').onchange=()=>{tutorial.stop();reset();};$('help').onclick=()=>$('helpDialog').showModal();$('networkButton').onclick=()=>network.open();document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-$('orbitBody').onchange=()=>{if(game.scenario==='dogfight')$('orbitAltitude').value=dogfightAltitudeKm($('orbitBody').value);};
-$('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='guest'?guestSnapshot?.environment:game.environment;if(env){$('epochDate').value=env.date;$('orbitBody').value=env.body;$('orbitAltitude').value=env.altitudeKm;$('orbitPhase').value=env.phaseDeg;$('orbitInclination').value=env.inclinationDeg;}$('locationError').textContent=role==='guest'?'Host controls battle location.':'';$('locationDialog').showModal();};
-$('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createEnvironment(options);
+$('orbitBody').onchange=()=>{
+ const body=$('orbitBody').value,dogfight=game.scenario==='dogfight';
+ $('orbitAltitude').min=minimumAltitudeKm(body,dogfight);
+ if(dogfight)$('orbitAltitude').value=dogfightAltitudeKm(body);
+};
+$('locationButton').onclick=()=>{if(tutorial.active)return;const env=role==='guest'?guestSnapshot?.environment:game.environment;if(env){$('epochDate').value=env.date;$('orbitBody').value=env.body;$('orbitAltitude').min=minimumAltitudeKm(env.body,game.scenario==='dogfight');$('orbitAltitude').value=env.altitudeKm;$('orbitPhase').value=env.phaseDeg;$('orbitInclination').value=env.inclinationDeg;}$('locationError').textContent=role==='guest'?'Host controls battle location.':'';$('locationDialog').showModal();};
+$('applyLocation').onclick=()=>{if(tutorial.active||role==='guest')return;try{for(const id of ['epochDate','orbitAltitude','orbitPhase','orbitInclination'])if(!$(id).value.trim())throw Error('Fill in every location field.');const options={date:$('epochDate').value,body:$('orbitBody').value,altitudeKm:Number($('orbitAltitude').value),phaseDeg:Number($('orbitPhase').value),inclinationDeg:Number($('orbitInclination').value)};createEnvironment({...options,dogfight:game.scenario==='dogfight'});
  if(game.scenario==='dogfight'){
   customDogfightAltitude=options.altitudeKm;
   options.altitudeKm=500;

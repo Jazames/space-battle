@@ -1,6 +1,7 @@
 import {projectileIndex} from './projectile-index.js';
 import {captureProjectiles} from './projectile-history.js';
 import {add,sub,scale,len} from './flight.js';
+import {belowHorizon} from './dogfight.js';
 import {fusionBurn,sensorCoverage,sensorSummary,sensorOperatingQuality} from './sensor-suite.js';
 const C=299792458;
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -26,6 +27,15 @@ function observation(g,id,time){
  const a=g.history[lo],b=g.history[Math.min(lo+1,g.history.length-1)],s=a.ships.find(s=>s.id===id),t=b.ships.find(s=>s.id===id),f=b.time>a.time?(time-a.time)/(b.time-a.time):0;
  const result=copy(s);for(const key of ['position','velocity'])result[key]=s[key].map((v,i)=>v+(t[key][i]-v)*f);return result;
 }
+// Both pilots know the planned approach, but get no target updates through
+// the body. Keep the contact off the HUD until the first clear sensor sample.
+export function maskTrack(g,own,target,tr){
+ if(!belowHorizon(g,own.position,target.position))return false;
+ tr.acquisitionEvidence??=tr.firm?1:0;
+ tr.hidden=true;
+ tr.firm=tr.rangeKnown=tr.plumeVisible=false;
+ return true;
+}
 export function updateSensors(g,dt){
  for(const own of g.ships){
   const formation=g.heist||g.school;
@@ -40,6 +50,7 @@ export function updateSensors(g,dt){
    tr.destroyed=true;tr.destroyedObservedAt=g.time;tr.firm=false;tr.thrust=0;
    continue;
   }
+  if(maskTrack(g,own,target,tr))continue;
   // A bright, received destruction flash identifies the already-known target
   // without waiting to reacquire a quiet wreck after the EMP reboot.
   const destruction=(g.effects||[]).find(e=>e.destroyedShip===target.id&&g.time-e.time<e.duration&&signalArrived(g.time,own.position,e)&&sensorCoverage(own,e.position,{explosion:true}).instruments.some(i=>i.band.startsWith('visible')||i.band.endsWith('-ir')||i.band==='x-ray'||i.band==='gamma'));
@@ -63,6 +74,7 @@ export function updateSensors(g,dt){
   const acquire=seen&&tr.acquisitionEvidence>=.6;
   const ready=plume||available&&coverage.instruments.some(i=>(g.rivals&&i.lastSample===g.time)||g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)));
   if(ready&&acquire){
+   if(tr.hidden&&g.scenario==='dogfight')delete tr.hidden;
    for(const i of coverage.instruments)if(g.time-i.lastSample>=i.cadence/Math.max(.1,sensorOperatingQuality(own,i)))i.lastSample=g.time;
    tr.bearing=sub(seen.position,own.position).map(v=>v/(len(sub(seen.position,own.position))||1));tr.rangeKnown=coverage.ranging;
    tr.evidence=coverage.instruments.map(i=>i.band);tr.quality=coverage.quality;
@@ -116,6 +128,7 @@ export function observedProjectiles(g,own,displayOnly=false,missileWarnings){
   while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(history[mid].time<=time)lo=mid;else hi=mid-1;}
   const frame=history[lo];if(!indices.has(lo))indices.set(lo,new Map(frame.projectiles.map(p=>[p.id,p])));
   const p=indices.get(lo).get(candidate.id);if(!p||!signalArrived(g.time,own.position,{time:frame.time,position:p.position}))continue;
+  if(belowHorizon(g,own.position,p.position))continue;
   const coverage=sensorCoverage(own,p.position,{thrust:p.kind==='missile'&&p.burning?1:0,driveMode:'chemical'},remaining);
   const camera=coverage.instruments.find(i=>(i.band.startsWith('visible')||i.band.endsWith('-ir'))&&(used.get(i.id)||0)<Math.floor(i.capacity*sensorOperatingQuality(own,i)));
   if(camera){used.set(camera.id,(used.get(camera.id)||0)+1);const direction=sub(p.position,own.position),distance=len(direction)||1;bearingContacts.push({id:p.id,kind:p.kind,owner:p.owner,bearing:scale(direction,1/distance),observationTime:frame.time,instrument:camera.id,quality:sensorOperatingQuality(own,camera)});}

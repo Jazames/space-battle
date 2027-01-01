@@ -1,5 +1,5 @@
 import {encounterOrbits,dogfightAltitudeKm} from './encounter-orbits.js';
-import {DOGFIGHT_PASS_SECONDS,weaponsLocked} from './dogfight.js';
+import {DOGFIGHT_PASS_SECONDS,weaponsLocked,belowHorizon} from './dogfight.js';
 import {schoolFormation,beginSchool,followStudent,schoolInput} from './flight-school.js';
 import {formation,startHeist,heistInput,hunterCommand,advanceHeist,alertHunters} from './heist.js';
 import {shipModel,fliesOutbound} from './fleet.js';
@@ -23,7 +23,7 @@ import {muzzlePosition} from './ship-geometry.js';
 import {applyEMP,initializeCombat,launchMissile,splitRound,destroy} from './combat.js';
 import {createEnvironment} from './astronomy.js';
 import {initializeFlight,controlFlight,aiCommand,predictedIntercept,add,sub,scale,dot,len,unit} from './flight.js';
-import {recordHistory,updateSensors,recordProjectiles,observedProjectiles,signalArrived} from './sensors.js';
+import {recordHistory,updateSensors,maskTrack,recordProjectiles,observedProjectiles,signalArrived} from './sensors.js';
 export {add,sub,scale,dot,unit};export const length=len;
 export const MU=3.986004418e14,PROJECTILE_SPEED=RAILGUN_SPEED;
 export const gravity=(p,mu=MU,context,seconds=0)=>orbitalGravity(p,mu,context,seconds);
@@ -35,7 +35,7 @@ export function createGame(scenario='training',options={}){
  if(school)options={body:'Saturn',date:'2104-03-14',altitudeKm:95000,phaseDeg:287,inclinationDeg:90,models:{player:'white-cat',enemy:'Black-Cat'}};
  if(heist)options={body:'Sedna',altitudeKm:100};
  const dogfight=scenario==='dogfight';
- if(dogfight&&options.altitudeKm==null)options={...options,altitudeKm:dogfightAltitudeKm(options.body)};
+ if(dogfight)options={...options,dogfight,altitudeKm:options.altitudeKm??dogfightAltitudeKm(options.body)};
  const environment=createEnvironment(options),r=environment.radius+environment.altitudeKm*1000,phase=environment.phaseDeg*Math.PI/180,inc=environment.inclinationDeg*Math.PI/180;
  const rotate=([x,y,z])=>{const a=x*Math.cos(phase)-y*Math.sin(phase),b=x*Math.sin(phase)+y*Math.cos(phase);return [a,b*Math.cos(inc)-z*Math.sin(inc),b*Math.sin(inc)+z*Math.cos(inc)];};
  const pilots=['player','enemy'];
@@ -84,6 +84,7 @@ export function createGame(scenario='training',options={}){
   s.properAcceleration=scale(s.forward,s.thrust);s.acceleration=add(s.gravity,s.properAcceleration);
   const other=ships.find(t=>t!==s);
   g.tracks[other.id].acceleration=[...s.acceleration];g.tracks[other.id].thrust=s.thrust;
+  maskTrack(g,other,s,g.tracks[other.id]);
  }
  if(school)beginSchool(g);
  if(heist)startHeist(g);
@@ -113,7 +114,7 @@ function tick(g,dt,inputs){
  const leadVelocity=g.school&&[...g.ships[0].velocity];
  if(g.heist&&!player)return;
  const previousSecond=Math.floor(g.time+1e-8);g.time+=dt;
- if(Math.floor(g.time+1e-8)!==previousSecond){const {date,body,altitudeKm,phaseDeg,inclinationDeg}=g.environment;g.environment=createEnvironment({date,body,altitudeKm,phaseDeg,inclinationDeg},Math.floor(g.time+1e-8));}
+ if(Math.floor(g.time+1e-8)!==previousSecond){const {date,body,altitudeKm,phaseDeg,inclinationDeg}=g.environment;g.environment=createEnvironment({date,body,altitudeKm,phaseDeg,inclinationDeg,dogfight:g.scenario==='dogfight'},Math.floor(g.time+1e-8));}
  const gravityContext=g.environment.gravityContext?{...g.environment.gravityContext,offset:g.time-(Date.parse(g.environment.currentEpoch)-Date.parse(g.environment.epoch))/1000-dt}:null;
  const gravityStart=prepareGravity(gravityContext),gravityEnd=prepareGravity(gravityContext,dt);
  const old=Object.fromEntries(g.ships.map(s=>[s.id,[...s.position]]));
@@ -137,7 +138,7 @@ function tick(g,dt,inputs){
     c=s.orders;
    }
   }
-  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,weaponsLocked:locked,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={size:'fine',...shotPattern(c.aimRange,Math.max(0,c.aimRange-.3*RAILGUN_SPEED)*.024)};}g.aiDebug=explainAI(o,c);}
+  if(active&&s.id==='enemy'&&aiScenarios.has(g.scenario)&&!g.tracks[s.id].hidden&&!inputs.enemy&&!g.commands.enemy){const o=aiObservation(s,g.tracks[s.id],g.time,observedProjectiles(g,s));g.aiStates??={};c=aiCommand(o.own,o.track,o.time,{scenario:g.scenario,weaponsLocked:locked,projectiles:o.projectiles,state:g.aiStates[s.id]??={},difficulty:g.aiDifficulty});if(g.scenario==='tutorial-encounter'){c.throttle=.05;c.yaw=c.pitch=c.roll=0;c.fire=c.fire&&g.time%6<.1;c.shot={size:'fine',...shotPattern(c.aimRange,Math.max(0,c.aimRange-.3*RAILGUN_SPEED)*.024)};}g.aiDebug=explainAI(o,c);}
   if(s.cameraBlackout>0)s.cameraBlackout=s.cameraBlackout>dt+1e-9?s.cameraBlackout-dt:0;
   for(const key of ['missileCooldown','cooldown','empCooldown','sensorBlackout'])s[key]=Math.max(0,s[key]-dt);
   if(s.missileCooldown<1e-9)s.missileCooldown=0;
@@ -235,9 +236,10 @@ export function snapshot(g,viewer='player',{pack=false,replay=true}={}){
  const a=tr.acceleration||[0,0,0];
  const position=elapsed?add(tr.position,add(scale(tr.velocity,elapsed),scale(a,.5*elapsed*elapsed))):[...tr.position];
  const velocity=elapsed?add(tr.velocity,scale(a,elapsed)):[...tr.velocity];
- return {id:target.id,model:target.model,name:target.name,position,velocity,acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
+ return {id:target.id,model:target.model,name:target.name,...(tr.hidden?{hidden:true}:{}),position,velocity,acceleration:[...(tr.acceleration||[0,0,0])],centerOfMass:[...(tr.centerOfMass||[0,0,0])],forward:[...(tr.forward||[0,0,1])],up:[...(tr.up||[0,1,0])],destroyed:!!tr.destroyed||(tr.firm&&tr.hull<=0),firm:tr.firm,estimated:!tr.firm,uncertainty:tr.uncertainty,observationTime:tr.time,rangeKnown:tr.rangeKnown!==false,bearing:tr.bearing,quality:tr.quality,evidence:tr.evidence,...(tr.firm?{hull:tr.hull,thrust:tr.thrust,guns:tr.observed?.guns?.map(gun=>({...gun})),lastShot:tr.observed?.lastShot?{...tr.observed.lastShot}:undefined}:{})};
  };
- const contact=asContact(tr),contacts=g.rivals?Object.values(g.rivals[own.id]).map(asContact):g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):[contact];
+ const contact=asContact(tr),contacts=g.rivals?Object.values(g.rivals[own.id]).map(asContact):g.heist||g.school?Object.values((g.heist||g.school).contacts).filter(t=>!t.hidden).map(asContact):tr.hidden?[]:[contact];
+ const received=e=>signalArrived(g.time,own.position,e)&&!belowHorizon(g,own.position,e.emissionPosition||e.position);
  const sensors=own.sensorBlackout<=0&&own.sensors>0;
  const missileWarnings=[];
  const projectiles=observedProjectiles(g,own,true,missileWarnings);
@@ -254,7 +256,7 @@ export function snapshot(g,viewer='player',{pack=false,replay=true}={}){
  }
  const knownDestroyed=g.rivals?contacts.every(t=>t.destroyed):tr.destroyed||(tr.firm&&tr.hull<=0);const h=g.heist;
  const status=h?(['victory','defeat'].includes(h.phase)?h.phase:'active'):own.destroyed?(knownDestroyed?'draw':'defeat'):knownDestroyed?'victory':'active';
- return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',locked:weaponsLocked(g.scenario,g.time),projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings,railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=nearest.get(a.id);return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,...projectileSnapshot(visible,incoming,own.id,pack),range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&signalArrived(g.time,own.position,e)))),effects:clone(g.effects.filter(e=>signalArrived(g.time,own.position,e)))};
+ return {scenario:g.scenario,...(g.school?{school:{interceptions:g.school.interceptions,hits:g.school.hits,launches:g.school.launches}}:{}),environment:clone(g.environment),time:g.time,status,railgunStatus:railgunStatus(own,{active:status==='active',locked:weaponsLocked(g.scenario,g.time),projectileCount:projectileIndex(g.projectiles).load}),own:clone(own),ships:[clone(own),...contacts],contacts,contact,...(h?{heist:{phase:h.phase,failureAge:g.time-h.failedAt||0,clock:h.clock,window:h.window,escapeGoal:h.escapeGoal,sweaty:h.sweaty,champHit:h.champHit}}:{}),missileWarnings,railgunAlerts:(own.railgunAlerts||[]).map(a=>{const approach=nearest.get(a.id);return {...clone(a),...(approach?{arrivalAt:g.time+approach.eta,closestApproach:approach.closestApproach}:{} )};}),shotFlights,...projectileSnapshot(visible,incoming,own.id,pack),range:len(sub(contact.position,own.position)),relativeSpeed:len(sub(contact.velocity,own.velocity)),events:clone(g.events.filter(e=>e.target===own.id||(e.owner===own.id&&['fire','launch','emp'].includes(e.type))||(sensors&&e.position&&received(e)))),effects:clone(g.effects.filter(received))};
 }
 
 

@@ -192,6 +192,8 @@ Dogfights and two-player multiplayer matches start 500 km apart on opposing orbi
 
 Dogfight sets altitude and velocity for a head-on crossing after 300 seconds of coasting, measured from spawn. The approach is circular where the selected body and altitude limits allow it. A custom altitude keeps the same separation and crossing time. Multiplayer keeps its circular starts and body-dependent timing.
 
+Ganymede (6 km altitude), Io (8 km) and Sedna (50 km) offer **Below horizon** starts. With both ships coasting, the opponent clears the horizon after about 25, 31 and 45 seconds respectively. The intervening surface blocks tracking, fusion signatures, railgun flashes and missile guidance. The dogfight map opens at a 750 km radius so a visible opponent is in targeting range on the map.
+
 The first five seconds of a dogfight are for maneuvering and targeting. Both pilots can fire railguns and launch missiles when the countdown reaches **FIGHT**. Pausing freezes the countdown. Pilots start with the drive off, except Heian Maru and Ice-Tow AI still point and burn away from the player. Pursuit, evasive maneuvers and Hard AI range control can change the pass.
 
 Options save volume and keyboard bindings in local browser storage. Duplicate keys swap assignments, and Controls and Flight School reflect the bindings.

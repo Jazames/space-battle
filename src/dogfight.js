@@ -1,4 +1,9 @@
+import {aboveHorizon} from './celestial-geometry.js';
+
 export const DOGFIGHT_PASS_SECONDS=300;
+export function belowHorizon(game,observer,source){
+ return game.scenario==='dogfight'&&!aboveHorizon(observer,source,game.environment.radius);
+}
 const preparation=5;
 // Use the simulation clock for the lock and display, including pauses.
 export const weaponsLocked=(scenario,time)=>scenario==='dogfight'&&time+1e-9<preparation;

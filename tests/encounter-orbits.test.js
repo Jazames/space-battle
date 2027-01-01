@@ -7,11 +7,13 @@ import {add,sub,scale,len,dot,unit,cross} from '../src/flight.js';
 
 const models={guest2:'Black-Cat',guest3:'Lonestar'};
 function coast(ship,env,seconds){
- let {position,velocity}=ship;
+ let {position,velocity}=ship,minimumRadius=Infinity;
  const steps=Math.ceil(seconds*60),dt=seconds/steps;
  for(let i=0;i<steps;i++){
   ({position,velocity}=orbitalStep(position,velocity,dt,env.mu,undefined,env.gravityContext,i*dt));
+  minimumRadius=Math.min(minimumRadius,len(position));
  }
+ assert.ok(minimumRadius>env.radius,env.body+' crossing clipped the surface');
  return position;
 }
 
@@ -27,7 +29,7 @@ test('dogfights and two-player matches approach head-on from 500 km on opposite 
     const miss=len(sub(coast(s,g.environment,300),crossing));
     assert.ok(miss<1,body+' missed the 300 s crossing by '+miss+' m');
    }
-   if(mode==='multiplayer'||body==='Europa')assert.ok(Math.abs(len(s.velocity)/Math.sqrt(g.environment.mu/r)-1)<.001);
+   if(mode==='multiplayer'||['Europa','Moon','Mercury','Mars','Callisto'].includes(body))assert.ok(Math.abs(len(s.velocity)/Math.sqrt(g.environment.mu/r)-1)<.001);
    assert.ok(dot(s.forward,s.velocity)>0);
    assert.ok(Math.abs(dot(s.forward,s.up))<1e-12);
   }

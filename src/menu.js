@@ -1,3 +1,4 @@
+import {LOW_DOGFIGHT_ORBITS_KM} from './astronomy.js';
 import {FLEET,carriesMissiles,shipModel} from './fleet.js';
 function fleetPicker(menu){
  const choices=FLEET.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('');
@@ -47,7 +48,14 @@ export function createMainMenu({heist,singlePlayer,multiplayer,options,tutorial}
  const dogfightBody=menu.querySelector('#dogfightBody'),hostBody=document.getElementById('hostBody');
  const bodies=document.getElementById('orbitBody');
  for(const picker of [dogfightBody,hostBody]){
-  for(const option of bodies.options)picker.add(option.cloneNode(true));
+  for(const option of bodies.options){
+   const entry=option.cloneNode(true);
+   if(picker===dogfightBody&&Object.hasOwn(LOW_DOGFIGHT_ORBITS_KM,option.value)){
+    entry.value=option.value;
+    entry.textContent+=' · Below horizon';
+   }
+   picker.add(entry);
+  }
   picker.value=bodies.value;
  }
  function setBody(body){dogfightBody.value=hostBody.value=body;}
