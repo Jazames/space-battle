@@ -21,12 +21,12 @@ function moveBatch(c,g,dt,start,end,targets){
   resetBounds(c);
   // Mirror advanceCloud's pair of position buffers on the exact path. Keep
   // both endpoints alive for swept collisions, including substeps at a fuse.
-  const reuse=targets&&c.kind==='fragment'
-   ? c.integration??={position:null,velocity:null,initial:[0,0,0],acceleration:[0,0,0]}
-   : undefined;
+  const buffers=targets&&c.kind==='fragment'?(c.integration??=[]):null;
   for(let i=0;i<c.shards.length;i++){
    const p=c.shards[i];
-   if(reuse){
+   let reuse;
+   if(buffers){
+    reuse=buffers[i]??={position:null,velocity:null,acceleration:[0,0,0],mu:NaN,x:0,y:0,z:0};
     reuse.position=c.before[i]??[0,0,0];
     reuse.velocity=p.velocity;
    }

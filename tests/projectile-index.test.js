@@ -45,6 +45,11 @@ test('exact fragments reuse endpoints without changing sweeps, history or lunar 
   const end=first.position;
   assert.notEqual(start,end);
   for(let i=0;i<8;i++){
+   // An edited endpoint or gravity field must invalidate the cached force.
+   for(const state of [g,reference]){
+    if(i===2)state.projectiles[0].position[1]+=400;
+    if(i===4)state.environment.mu*=1.1;
+   }
    step(g,1/60);step(reference,1/60);
    assert.equal(first.position,i%2?end:start);
    assert.equal(projectileIndex(g.projectiles).batches[0].before[0],i%2?start:end);

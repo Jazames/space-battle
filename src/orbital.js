@@ -27,17 +27,25 @@ const ZERO_ACCELERATION=[0,0,0];
 // A fragment batch can supply its own output and acceleration buffers. The
 // position must be distinct from the start, but velocity can update in place.
 export function orbitalStep(position,velocity,dt,mu,proper=ZERO_ACCELERATION,context,seconds=0,endContext,reuse){
- const a=orbitalGravity(position,mu,context,seconds,reuse?.initial);
+ // For an unpowered fragment in a static field, the previous endpoint's
+ // exact acceleration is also the next step's starting acceleration.
+ const coast=reuse&&!context&&!endContext&&proper===ZERO_ACCELERATION;
+ const a=coast&&reuse.mu===mu&&reuse.x===position[0]&&reuse.y===position[1]&&reuse.z===position[2]
+  ? reuse.acceleration : orbitalGravity(position,mu,context,seconds,reuse?.acceleration);
+ const ax=a[0]+proper[0],ay=a[1]+proper[1],az=a[2]+proper[2];
  const h=.5*dt*dt,p=reuse?.position??[0,0,0],v=reuse?.velocity??[0,0,0];
- for(let i=0;i<3;i++){
-  a[i]+=proper[i];
-  p[i]=position[i]+velocity[i]*dt+a[i]*h;
- }
- const next=orbitalGravity(p,mu,endContext||context,endContext?0:seconds+dt,reuse?.acceleration);
+ p[0]=position[0]+velocity[0]*dt+ax*h;
+ p[1]=position[1]+velocity[1]*dt+ay*h;
+ p[2]=position[2]+velocity[2]*dt+az*h;
+ const next=orbitalGravity(p,mu,endContext||context,endContext?0:seconds+dt,a);
+ next[0]+=proper[0];next[1]+=proper[1];next[2]+=proper[2];
  const half=.5*dt;
- for(let i=0;i<3;i++){
-  next[i]+=proper[i];
-  v[i]=velocity[i]+(a[i]+next[i])*half;
+ v[0]=velocity[0]+(ax+next[0])*half;
+ v[1]=velocity[1]+(ay+next[1])*half;
+ v[2]=velocity[2]+(az+next[2])*half;
+ if(reuse){
+  reuse.mu=coast?mu:NaN;
+  reuse.x=p[0];reuse.y=p[1];reuse.z=p[2];
  }
  return reuse??{position:p,velocity:v,acceleration:next};
 }
